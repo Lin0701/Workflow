@@ -1,0 +1,164 @@
+﻿<Banner Theme="info" FullWidth="true" Class="mt-2">
+    <span class="font-weight-bold">流程概覽:</span><span>@($"共{Model.Count()}個關卡")</span>
+</Banner>
+<div class="d-flex justify-content-end mt-2">
+    <button class="btn btn-sm btn-primary" disabled="@true"><i class="fas fa-plus mr-2"></i>新增會辦</button>
+</div>
+
+<TelerikGrid Data="@Model"
+             RowDraggable="true"
+             TItem="WorkflowStageInstanceModel"
+             OnRowDrop="@OnRowDrop"
+             Class="mt-3">
+    <GridSettings>
+        <GridRowDraggableSettings DragClueField="@nameof(WorkflowStageInstanceModel.StageName)" />
+    </GridSettings>
+    <GridColumns>
+        <GridColumn Title="順序" TextAlign="ColumnTextAlign.Center" Width="10%">
+            <Template>
+                @{
+                    var item = (WorkflowStageInstanceModel)context;
+                    <span>@(Model.IndexOf(item) + 1)</span>
+                }
+            </Template>
+        </GridColumn>
+        <GridColumn Title="關卡名稱" TextAlign="ColumnTextAlign.Center" Width="90%">
+            <Template>
+                @{
+                    var item = (WorkflowStageInstanceModel)context;
+
+                    <CollapsePanel>
+                        <TitleContent>
+                            <div class="d-flex align-items-center">
+                                <span class="font-weight-bold">@item.StageName</span>
+                            </div>
+                        </TitleContent>
+                        <ChildContent>
+                            <TelerikGrid Data="@item.WorkflowSubStageInstances" TItem="WorkflowSubStageInstanceModel">
+                                <GridColumns>
+                                    <GridColumn Field="@nameof(WorkflowSubStageInstanceModel.ReviewLevel)" Title="順序" TextAlign="ColumnTextAlign.Center" Width="8%" />
+                                    <GridColumn Field="@nameof(WorkflowSubStageInstanceModel.SubStageName)" Title="子關卡名稱" TextAlign="ColumnTextAlign.Center" Width="20%" />
+                                    <GridColumn Title="進入條件" TextAlign="ColumnTextAlign.Center" Width="35%">
+                                        <Template Context="subStage">
+                                            @{
+                                                var item = (WorkflowSubStageInstanceModel)subStage;
+
+                                                foreach (var approver in item.ApprovalRules)
+                                                {
+                                                    <div class="d-flex">
+                                                        <TelerikDropDownList Data="@Fields"
+                                                                             @bind-Value="@approver.FieldName"
+                                                                             Enabled="false"
+                                                                             Size="sm"
+                                                                             ValueField="Key"
+                                                                             TextField="Value">
+                                                        </TelerikDropDownList>
+
+                                                    </div>
+                                                    <div class="d-flex mt-1">
+                                                        <TelerikDropDownList Data="@logicalOperatorTypes"
+                                                                             @bind-Value="@approver.LogicalOperator"
+                                                                             ValueField="Key"
+                                                                             TextField="Value"
+                                                                             Size="sm"
+                                                                             Enabled="false"
+                                                                             DefaultText="請選擇">
+                                                        </TelerikDropDownList>
+                                                        <TelerikDropDownList Data="@operatorTypes"
+                                                                             @bind-Value="@approver.Operator"
+                                                                             Enabled="false"
+                                                                             Size="sm"
+                                                                             ValueField="Key"
+                                                                             TextField="Value">
+                                                        </TelerikDropDownList>
+                                                        <TelerikTextBox @bind-Value="approver.Value" Enabled="false" Size="sm"></TelerikTextBox>
+                                                    </div>
+                                                }
+                                            }
+                                        </Template>
+                                    </GridColumn>
+                                    <GridColumn Title="簽核人" TextAlign="ColumnTextAlign.Left" Width="37%">
+                                        <Template Context="subStage">
+                                            @{
+                                                var item = (WorkflowSubStageInstanceModel)subStage;
+                                                foreach (var approver in item.Approvers)
+                                                {
+                                                    <Chip Title="@approver.EmployeeName"></Chip>
+                                                }
+                                            }
+                                        </Template>
+                                    </GridColumn>
+                                </GridColumns>
+                            </TelerikGrid>
+                        </ChildContent>
+                    </CollapsePanel>
+                }
+            </Template>
+        </GridColumn>
+    </GridColumns>
+</TelerikGrid>
+
+@code {
+    private List<KeyValuePair<string, string>> logicalOperatorTypes = new List<KeyValuePair<string, string>>
+    {
+        new KeyValuePair<string, string>("AND", "且(AND)"),
+        new KeyValuePair<string, string>("OR", "或(OR)"),
+    };
+
+    private List<KeyValuePair<string, string>> operatorTypes = new List<KeyValuePair<string, string>>
+    {
+        new KeyValuePair<string, string>("等於", "等於"),
+        new KeyValuePair<string, string>("不等於", "不等於"),
+        new KeyValuePair<string, string>("大於", "大於"),
+        new KeyValuePair<string, string>("小於", "小於"),
+        new KeyValuePair<string, string>("大於等於", "大於等於"),
+        new KeyValuePair<string, string>("小於等於", "小於等於"),
+        new KeyValuePair<string, string>("包含", "包含"),
+        new KeyValuePair<string, string>("不包含", "不包含"),
+    };
+
+    [Parameter]
+    public List<KeyValuePair<string, string>> Fields { get; set; } = null!;
+
+    [Parameter]
+    public List<WorkflowStageInstanceModel> Model { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback<List<WorkflowStageInstanceModel>> ModelChanged { get; set; }
+
+
+    private void OnRowDrop(GridRowDropEventArgs<WorkflowStageInstanceModel> args)
+    {
+        // A) 先把目前集合的 StageOrder 數值抓出來並做整體排序（小到大）
+        var sortedOrders = Model
+            .Select(x => x.StageOrder)
+            .OrderBy(x => x)
+            .ToList();
+
+        // B) 算出來源 / 目的索引
+        var item = args.Item;
+        var srcIndex = Model.IndexOf(item);
+
+        var destItem = args.DestinationItem;
+        var destIndex = Model.IndexOf(destItem);
+        if (destIndex < 0) return;
+
+        if (args.DropPosition == GridRowDropPosition.After)
+            destIndex++;
+
+        // 邊界修正
+        if (destIndex < 0) destIndex = 0;
+        if (destIndex > Model.Count) destIndex = Model.Count;
+
+        // C) 先把項目移到新位置（注意移除後的索引位移）
+        Model.RemoveAt(srcIndex);
+        if (destIndex > srcIndex) destIndex--; // 移除後往後插需 -1
+        Model.Insert(destIndex, item);
+
+        // D) 依「目前索引」回填「已排序好的 StageOrder」
+        for (int i = 0; i < Model.Count; i++)
+        {
+            Model[i].StageOrder = sortedOrders[i];
+        }
+    }
+}

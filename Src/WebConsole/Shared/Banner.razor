@@ -1,0 +1,50 @@
+﻿<div class="fa-banner fa-banner-@Theme @Class" role="status" aria-live="polite" style="@BuildStyle() @Style">
+    <i class="@IconClass" aria-hidden="true"></i>
+    <div class="fa-banner-body">
+        @ChildContent
+    </div>
+
+    @if (Dismissible)
+    {
+        <button type="button" class="fa-banner-close" @onclick="OnCloseClicked" aria-label="關閉">
+            <i class="fas fa-times"></i>
+        </button>
+    }
+</div>
+
+@code {
+    // info | success | warning | error | primary | neutral
+    [Parameter] public string Theme { get; set; } = "info";
+    [Parameter] public bool Dismissible { get; set; } = false;
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    // 寬度控制
+    [Parameter] public string? Width { get; set; }
+    [Parameter] public string? MaxWidth { get; set; }
+    [Parameter] public bool FullWidth { get; set; } = false;
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? Style { get; set; }
+
+    private string IconClass => Theme switch
+    {
+        "success" => "fas fa-check-circle",
+        "warning" => "fas fa-exclamation-triangle",
+        "error" => "fas fa-times-circle",
+        "primary" => "fas fa-info-circle",
+        "neutral" => "fas fa-info-circle",
+        _ => "fas fa-info-circle"
+    };
+
+    private Task OnCloseClicked() =>
+        OnClose.HasDelegate ? OnClose.InvokeAsync() : Task.CompletedTask;
+
+    private string BuildStyle()
+    {
+        var parts = new List<string> { "box-sizing:border-box;" };
+        if (!string.IsNullOrWhiteSpace(Width)) parts.Add($"width:{Width};");
+        else if (FullWidth) parts.Add("width:100%;");
+        if (!string.IsNullOrWhiteSpace(MaxWidth)) parts.Add($"max-width:{MaxWidth};");
+        return string.Concat(parts);
+    }
+}

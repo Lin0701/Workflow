@@ -1,0 +1,106 @@
+﻿@inherits SiteComponentBase
+@inject IWorkflowClient IWorkflowClient
+
+<TelerikCard Class="shadow">
+    <CardBody>
+        <div class="d-flex">
+            <h5 class="font-weight-bold">部門設定</h5>
+        </div>
+        <div class="d-flex justify-content-around">
+            <div class="d-flex">
+                <label class="col-form-label mr-2">單位名稱</label>
+                <TelerikTextBox Value="@DepartmentName" FillMode="flat" Enabled="false" Width="200px"></TelerikTextBox>
+            </div>
+            <div class="d-flex">
+                <label class="col-form-label mr-2">單位代碼</label>
+                <TelerikTextBox Value="@DepartmentCode" FillMode="flat" Width="200px" Enabled="false"></TelerikTextBox>
+            </div>
+            <div class="d-flex">
+                <label class="col-form-label mr-2">TIAS等級</label>
+                <TelerikNumericTextBox Value="@TiasLevel" Width="200px"></TelerikNumericTextBox>
+            </div>
+        </div>
+    </CardBody>
+</TelerikCard>
+<TelerikCard Class="shadow mt-3">
+    <CardBody>
+        <div class="d-flex">
+            <h5 class="font-weight-bold">Icon製作</h5>
+        </div>
+        <div class="row form-group">
+            <div class="col-6 justify-content-center">
+                <div class="d-flex justify-content-center">
+                    <TelerikDropDownList Data="@filteredIcons"
+                                         Filterable="true"
+                                         TextField="Value"
+                                         ValueField="Key"
+                                         DefaultText="請選擇"
+                                         @bind-Value="@Icon" />
+                </div>
+                <TelerikCard Class="mt-2 h-75">
+                    <CardBody Class="d-flex justify-content-center align-items-center bg-gray-100">
+                        <h1><i class="@Icon" style="color: @Color"></i></h1>
+                    </CardBody>
+                </TelerikCard>
+            </div>
+            <div class="col-6 text-center">
+                <TelerikColorGradient Format="ColorFormat.Hex" @bind-Value="@Color"></TelerikColorGradient>
+            </div>
+        </div>
+    </CardBody>
+    <CardFooter>
+        <div class="d-flex justify-content-end">
+            
+            <button class="btn btn-secondary mr-2" @onclick="Save"><i class="fas fa-save mr-2"></i>儲存</button>
+            <button class="btn btn-light border-1 border-secondary mr-2" @onclick="Close"><i class="fas fa-undo-alt mr-2"></i>回上一頁</button>
+        </div>
+    </CardFooter>
+</TelerikCard>
+
+@code {
+    private List<KeyValuePair<string, string>> filteredIcons => FontAwesome5Icons.All.ToList();
+
+    [Parameter]
+    public string DepartmentId { get; set; } = null!;
+
+    [Parameter]
+    public string DepartmentName { get; set; } = null!;
+
+    [Parameter]
+    public string DepartmentCode { get; set; } = null!;
+
+    [Parameter]
+    public string Icon { get; set; } = null!;
+
+    [Parameter]
+    public string Color { get; set; } = null!;
+
+    [Parameter]
+    public int TiasLevel { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnSave { get; set; }
+
+    private async Task Save()
+    {
+        await TodoAsync(async () =>
+        {
+            await IWorkflowClient.UpdateDepartmentIconAsync(new UpdateDepartmentIconCommand
+            {
+                DepartmentId = this.DepartmentId,
+                Icon = this.Icon,
+                Color = this.Color
+            });
+
+            await OnSave.InvokeAsync();
+        }, successMessage: "儲存成功");
+    }
+
+    private async Task Close()
+    {
+        await OnClose.InvokeAsync();
+    }
+}

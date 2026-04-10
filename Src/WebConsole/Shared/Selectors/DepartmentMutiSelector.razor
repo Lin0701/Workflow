@@ -1,0 +1,84 @@
+﻿@inject IWorkflowQueryExecutor queryExecutor
+
+<TelerikMultiSelect Data="@datas"
+                    @bind-Value="@Value"
+                    ValueField="Key"
+                    TextField="Value"
+                    Placeholder="請選擇..."
+                    FillMode="@FillMode"
+                    Filterable="@Filterable"
+                    TabIndex="@TabIndex"
+                    Id="@Id" 
+                    Size="@Size"
+                    Width="@Width"
+                    Class="@Class"
+                    Enabled="@Enabled">
+</TelerikMultiSelect>
+
+@code {
+    private List<KeyValuePair<string, string>> datas = null!;
+
+    private List<string> value = null!;
+
+    [Parameter]
+    public List<string> Value
+    {
+        get => value;
+        set
+        {
+            if (this.value == value)
+                return;
+
+            this.value = value;
+            ValueChanged.InvokeAsync(value);
+        }
+    }
+
+    [Parameter]
+    public EventCallback<List<string>> ValueChanged { get; set; }
+
+    [Parameter]
+    public string Id { get; set; } = null!;
+
+    [Parameter]
+    public string Width { get; set; } = null!;
+
+    [Parameter]
+    public string Size { get; set; } = null!;
+
+    [Parameter]
+    public bool Enabled { get; set; } = true;
+
+    [Parameter]
+    public string FillMode { get; set; } = null!;
+
+    [Parameter]
+    public bool Filterable { get; set; } = true;
+
+    [Parameter]
+    public int? TabIndex { get; set; }
+
+    [Parameter]
+    public string Class { get; set; } = null!;
+
+    protected async override Task OnInitializedAsync()
+    {
+        var criteria = CriteriaFactory.Create(new
+        {
+            id = default(string)!,
+            department = new
+            {
+                id = default(string)!,
+                departmentName = default(string)!,
+            }
+        });
+
+        criteria.AddOrderBy(x => x.department.departmentName);
+        var result = await queryExecutor.RunQueryAsync(criteria, "orgUnit");
+
+        if (result.Data is not null)
+        {
+            datas = result.Data.Select(x => new KeyValuePair<string, string>(x.department.id, x.department.departmentName)).ToList();
+        }
+    }
+}

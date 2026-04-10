@@ -1,0 +1,63 @@
+﻿@inherits TiasFieldComponentBase
+
+<TelerikRadioGroup Data="@Options"
+                   @bind-Value="valueProxy"
+                   Layout="@Layout"
+                   ValueField="Key"
+                   TextField="Value">
+</TelerikRadioGroup>
+@if (CurrentEditContext is not null && string.IsNullOrEmpty(valueProxy))
+{
+    @foreach (var message in CurrentEditContext.GetValidationMessages(_fieldIdentifier))
+    {
+        <div class="text-danger">@message</div>
+    }
+}
+
+@code {
+    [Parameter]
+    public List<FieldOptionModel> Options { get; set; } = new List<FieldOptionModel>();
+
+    private string? valueProxy
+    {
+        get => Value;
+        set
+        {
+            if (Value == value) return;
+            Value = value;
+            _ = ValueChanged.InvokeAsync(value);
+        }
+    }
+    [Parameter]
+    public string? Value { get; set; }
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter]
+    public bool Enable { get; set; }
+    [Parameter]
+    public string Class { get; set; } = null!;
+    [Parameter]
+    public bool IsReview { get; set; }
+    [Parameter]
+    public RadioGroupLayout Layout { get; set; } = RadioGroupLayout.Horizontal;
+    [Parameter]
+    public string Label { get; set; } = null!;
+
+    protected override void OnInitialized()
+    {
+        if (IsReview)
+        {
+            if (FieldPermission is not null && FieldPermission.IsReadOnly)
+            {
+                Class += FieldPermission is null ? "" : "readonly-style";
+            }
+        }
+        else
+        {
+            Class += "readonly-style";
+        }
+    }
+
+    protected override void OnValidate()
+    { }
+}

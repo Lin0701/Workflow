@@ -1,0 +1,103 @@
+﻿@inherits SiteComponentBase
+
+<style>
+    .branch-card {
+        position: relative;
+        padding: 8px 40px 8px 8px; /* 右邊預留 chevron 空間 */
+        border-radius: 6px;
+        border: 1px solid rgba(0,0,0,.1);
+        transition: background .15s ease, box-shadow .15s ease, transform .05s ease;
+        cursor: pointer;
+    }
+
+        .branch-card.selected {
+            background-color: rgba(177, 151, 252, 0.5);
+        }
+
+        .branch-card:active {
+            transform: translateY(1px);
+        }
+</style>
+
+
+<div class="d-flex mt-2">
+    <label class="font-weight-bold">請選擇申請流程：</label>
+</div>
+
+@foreach (var groups in Model.Chunk(2))
+{
+    <div class="d-flex justify-content-around mt-2 w-100">
+        @foreach (var item in groups)
+        {
+            <div class="border border-1 border-dark rounded shadow w-50 mr-2 branch-card @((branch.BranchName == item.BranchName) ? "selected" : "")" @onclick="e => OnChoseBranch(item)">
+                <div class="d-flex justify-content-center mt-2">
+                    <span class="fa-stack fa-lg mr-2">
+                        <i class="fas fa-circle fa-stack-2x text-primary"></i>
+                        <i class="fas fa-building fa-stack-1x fa-inverse text-white"></i>
+                    </span>
+                </div>
+                <div class="d-flex justify-content-center">
+                    <label class="font-weight-bold">@item.BranchName</label>
+                </div>
+                <hr />
+                <small class="ml-2">流程說明:</small>
+                @{
+                    int i = 1;
+
+                    foreach (var stage in item.WorkflowStages)
+                    {
+                        <div class="d-flex align-items-center m-3">
+                            <Chip Title="@i.ToString()" Color="primary"></Chip>
+                            <small class="text-secondary">@stage.StageName</small>
+                        </div>
+
+                        i++;
+                    }
+                }
+            </div>
+        }
+    </div>
+    <Banner Theme="info" FullWidth="true" Class="mt-3">
+        請選擇您的申請流程已繼續
+    </Banner>
+    <hr />
+    <div class="d-flex justify-content-between">
+        <button class="btn btn-light border-1 border" @onclick="Cancel"><i class="fas fa-undo-alt mr-2"></i>取消</button>
+        <button class="btn btn-primary border-1 border" @onclick="Save"><i class="fas fa-check mr-2"></i>確認選擇</button>
+    </div>
+}
+
+@code {
+    private WorkflowBranchModel branch = new WorkflowBranchModel();
+
+    [Parameter]
+    public List<WorkflowBranchModel> Model { get; set; } = new List<WorkflowBranchModel>();
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    [Parameter]
+    public EventCallback<WorkflowBranchModel> OnSave { get; set; }
+
+    private void OnChoseBranch(WorkflowBranchModel item)
+    {
+        branch = item;
+    }
+
+    private void Cancel()
+    {
+        OnCancel.InvokeAsync();
+    }
+
+    private async Task Save()
+    {
+        if (string.IsNullOrEmpty(branch.BranchName))
+        {
+            await js.SweetAlertAsync("請選擇簽核流程！");
+        }
+        else
+        {
+            await OnSave.InvokeAsync(branch);
+        }
+    }
+}

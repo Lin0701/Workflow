@@ -1,0 +1,83 @@
+﻿@inject IWorkflowQueryExecutor queryExecutor
+
+<TelerikDropDownList @bind-Value="@Value"
+                     Data="@datas"
+                     ValueField="Value"
+                     TextField="Text"
+                     Width="@Width"
+                     Enabled="@Enabled"
+                     DefaultText="@DefaultText"
+                     OnChange="HandleOnChange">
+</TelerikDropDownList>
+
+@code {
+    private List<SystemParameterData> datas = null!;
+
+    private string? value = null!;
+    [Parameter]
+    public string? Value
+    {
+        get => value;
+        set
+        {
+            if (this.value == value)
+                return;
+
+            this.value = value;
+            ValueChanged.InvokeAsync(value);
+        }
+    }
+
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+
+    private string text = null!;
+    [Parameter]
+    public string Text
+    {
+        get => text;
+        set
+        {
+            if (this.text == value)
+                return;
+
+            this.text = value;
+            TextChanged.InvokeAsync(value);
+        }
+    }
+
+    [Parameter]
+    public EventCallback<string> TextChanged { get; set; }
+
+    [Parameter]
+    public string ParentId { get; set; } = null!;
+
+    [Parameter]
+    public string DefaultText { get; set; } = "請選擇";
+
+    [Parameter]
+    public string Width { get; set; } = null!;
+
+    [Parameter]
+    public bool Enabled { get; set; } = true;
+
+    [Parameter]
+    public EventCallback<SystemParameterData> OnChange { get; set; }
+
+    protected async override Task OnInitializedAsync()
+    {
+        datas = await queryExecutor.GetParameterData(ParentId);
+    }
+
+    private async Task HandleOnChange(object input)
+    {
+        var value = (string)input;
+
+        if (!string.IsNullOrEmpty(value))
+        {
+            var item = this.datas.First(x => x.Value == value);
+            this.Text = item.Text;
+            await OnChange.InvokeAsync(item);
+        }
+    }
+}

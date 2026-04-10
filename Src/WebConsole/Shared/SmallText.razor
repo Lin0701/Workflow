@@ -1,0 +1,26 @@
+﻿<style>
+    .small-text{
+      font-size: 0.875rem;
+      line-height: 1.25rem;
+    }
+    
+    .k-text-secondary { opacity: .75; }
+</style>
+
+<span class="small-text @ColorClass">@ChildContent</span>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    // neutral | secondary | info | success | warning | error
+    [Parameter] public string Color { get; set; } = "secondary";
+
+    private string ColorClass => Color switch
+    {
+        "info" => "k-text-info",
+        "success" => "k-text-success",
+        "warning" => "k-text-warning",
+        "error" => "k-text-error",
+        "neutral" => "k-text-base",
+        _ => "k-text-secondary"
+    };
+}

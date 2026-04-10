@@ -1,0 +1,34 @@
+﻿<AuthorizeView Policy="@Policy">
+    <Authorized>
+        @Authorized
+    </Authorized>
+    <NotAuthorized>
+        @NotAuthorized
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private const string POLICY_PREFIX = "SitePermission";
+
+    [Parameter]
+    public RenderFragment Authorized { get; set; } = null!;
+
+    [Parameter]
+    public RenderFragment NotAuthorized { get; set; } = null!;
+
+    [Parameter]
+    public IEnumerable<string> Permissions { get; set; } = null!;
+
+    public string Policy { get; set; } = null!;
+
+    protected override void OnParametersSet()
+    {
+        if (Permissions != null)
+        {
+            var s = string.Join(',', Permissions);
+            Policy = $"{POLICY_PREFIX}{s}";
+        }
+
+        base.OnParametersSet();
+    }
+}

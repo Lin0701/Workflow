@@ -1,0 +1,318 @@
+﻿@using WebConsole.Data
+@using System.Security.Claims
+@inject IConfiguration config
+@inject AuthenticationStateProvider authenticationStateProvider
+@inject NavigationManager NavManager
+@implements IDisposable
+
+<ul class="navbar-nav bg-gradient-primary sidebar sidebar-dark accordion" id="accordionSidebar">
+
+    <a class="m-2 sidebar-brand d-flex align-items-center justify-content-center" href="./">
+        <div class="sidebar-brand-icon">
+            <img src="img/tias_logo.png" class="img-fluid" />
+        </div>
+        <div class="sidebar-brand-text">
+            <img src="img/tias_logo_text.png" class="img-fluid" />
+        </div>
+    </a>
+
+    <hr class="sidebar-divider my-0" />
+
+    @{
+        var index = 0;
+
+        foreach (var item in menuItems)
+
+        {
+
+            index++;
+
+            // 決定是否要在 <li> 加上 "active" (可依你喜歡的方式加)
+
+            var isActive = IsMenuItemActive(item);
+
+            var collapseId = "collapse" + index;
+
+            <li class="nav-item @(isActive ? "active" : null)">
+                @if (item.SubItems.Count == 0)
+                {
+
+                    // 單層選單
+                    <NavLink href="@item.Page"
+                             class="nav-link align-items-center"
+                             ActiveClass="active"
+                             Match="NavLinkMatch.All">
+                        <span><i class="@item.Icon fa-2x mr-2"></i>@item.Title</span>
+                    </NavLink>
+                }
+                else
+                {
+
+                    // 多層 (有下拉)
+
+                    // 若想要點父時就展開，class="collapsed" 要在「非 active」時出現
+
+                    var linkClass = isActive ? "nav-link d-flex justify-content-between align-items-center" : "nav-link collapsed d-flex justify-content-between align-items-center";
+
+                    <NavLink href="#"
+                             class="@linkClass"
+                             data-toggle="collapse"
+                             aria-expanded="true"
+                             aria-controls="@collapseId"
+                             data-target="@("#" + collapseId)">
+                        <span><i class="@item.Icon fa-2x mr-2"></i>@item.Title</span>
+                    </NavLink>
+
+                    // 如果要在父層為 active (或底下子頁為當前路徑) 時，自動展開 => 加 "show"
+
+                    var collapseClass = isActive ? "collapse show" : "collapse";
+
+                    <div id="@collapseId"
+                         class="@collapseClass"
+                         aria-labelledby="headingTwo"
+                         data-parent="#accordionSidebar">
+                        <div class="bg-white py-2 collapse-inner rounded">
+                            @foreach (var subItem in item.SubItems)
+
+                            {
+                                <NavLink href="@subItem.Page"
+                                         class="collapse-item"
+                                         ActiveClass="active"
+                                         Match="NavLinkMatch.All">
+                                    <span>@subItem.Title</span>
+                                </NavLink>
+                            }
+                        </div>
+                    </div>
+                }
+            </li>
+        }
+    }
+
+    <hr class="sidebar-divider d-none d-md-block" />
+
+    <div class="text-center d-none d-md-inline">
+        <button class="rounded-circle border-0" id="sidebarToggle"></button>
+    </div>
+
+</ul>
+
+@code {
+    private List<MenuItemModel> menuItems = new();
+
+    // 用來記錄當前路徑 (相對路徑)，可搭配判斷來展開/收合
+
+    private string currentUrl = string.Empty;
+
+
+
+    protected override async Task OnInitializedAsync()
+
+    {
+        // 訂閱認證狀態變更事件
+        authenticationStateProvider.AuthenticationStateChanged += OnAuthenticationStateChanged;
+
+        // 先載入 Menu 資料
+        await LoadMenuAsync();
+
+        // 訂閱路由變更事件
+
+        NavManager.LocationChanged += OnLocationChanged;
+
+        // 一開始先把目前路徑存起來 (相對於 BaseUri)
+
+        currentUrl = NavManager.ToBaseRelativePath(NavManager.Uri);
+
+    }
+
+    private async void OnAuthenticationStateChanged(Task<AuthenticationState> task)
+    {
+        await LoadMenuAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadMenuAsync()
+    {
+        var authState = await authenticationStateProvider.GetAuthenticationStateAsync();
+
+        var user = authState.User;
+
+        var permissions = user.GetPermissions();
+
+
+
+        var siteMenu = config.GetSection("SiteMenu").Get<SiteMenu>();
+
+
+
+        var models = new List<MenuItemModel>();
+
+        foreach (var item in siteMenu.MenuItems)
+
+        {
+
+            var model = await RecursionMenuItemAsync(item, permissions);
+
+            if (model is not null)
+
+            {
+
+                // 子項目數量>0 或 其本身有 Page 才加進去
+
+                if (model.SubItems.Count > 0 || !string.IsNullOrEmpty(model.Page))
+
+                {
+
+                    models.Add(model);
+
+                }
+
+            }
+
+        }
+
+        menuItems = models;
+    }
+
+
+
+    // 判斷給定的 menuItem 或其「任一子項」是否符合當前路徑
+
+    private bool IsMenuItemActive(MenuItemModel item)
+
+    {
+
+        // 若本身有 Page，直接比對
+
+        if (!string.IsNullOrEmpty(item.Page))
+
+        {
+
+            // 去掉最前面的 '/' 之後，再跟 currentUrl 做大小寫不分的比對
+
+            var pageTrim = item.Page.TrimStart('/');
+
+            if (string.Equals(pageTrim, currentUrl, StringComparison.OrdinalIgnoreCase))
+
+            {
+
+                return true;
+
+            }
+
+        }
+
+
+
+        // 若子項中有任何一個符合，也算 active
+
+        if (item.SubItems.Any())
+
+        {
+
+            return item.SubItems.Any(sub => IsMenuItemActive(sub));
+
+        }
+
+
+
+        return false;
+
+    }
+
+
+
+    private async Task<MenuItemModel?> RecursionMenuItemAsync(MenuItem parent, List<string> permissions)
+
+    {
+
+        // 若定義了 Permissions，但當前使用者沒有該權限，則不顯示
+
+        if (parent.Permissions != null && !parent.Permissions.Intersect(permissions).Any())
+
+        {
+
+            return null;
+
+        }
+
+
+
+        var model = new MenuItemModel
+
+            {
+
+                Title = parent.Title,
+
+                Page = parent.Page,
+
+                Icon = parent.Icon,
+
+                SubItems = new List<MenuItemModel>()
+
+            };
+
+
+
+        foreach (var item in parent.SubItems ?? new List<MenuItem>())
+
+        {
+
+            var sub = await RecursionMenuItemAsync(item, permissions);
+
+            if (sub is not null)
+
+            {
+
+                model.SubItems.Add(sub);
+
+            }
+
+        }
+
+        return model;
+
+    }
+
+
+
+    // 路由改變時，更新 currentUrl，並通知畫面重新渲染
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+
+    {
+
+        currentUrl = NavManager.ToBaseRelativePath(e.Location);
+
+        StateHasChanged();
+
+    }
+
+
+
+    // 記得在元件被銷毀時，解除訂閱
+
+    public void Dispose()
+
+    {
+        authenticationStateProvider.AuthenticationStateChanged -= OnAuthenticationStateChanged;
+        NavManager.LocationChanged -= OnLocationChanged;
+
+    }
+
+
+
+    class MenuItemModel
+
+    {
+
+        public string Title { get; set; } = null!;
+
+        public string? Page { get; set; }
+
+        public string? Icon { get; set; }
+
+        public List<MenuItemModel> SubItems { get; set; } = null!;
+
+    }
+}

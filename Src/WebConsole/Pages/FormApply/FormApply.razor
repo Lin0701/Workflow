@@ -1,0 +1,329 @@
+﻿@inherits SiteComponentBase
+@page "/FormApply"
+@using WebConsole.Pages.FormInstance
+@inject IWorkflowQueryExecutor queryExecutor
+
+
+@if (showFormBranchWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="40%" MaxHeight="95%">
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="@OnFormBranchWindowClose" />
+        </WindowActions>
+        <WindowTitle>
+            <span>選擇申請流程</span>
+        </WindowTitle>
+        <WindowContent>
+            <FormBrunchWindow Model="@workflowBranches" OnCancel="OnFormBranchWindowClose" OnSave="OnFormBranchWindowSave"></FormBrunchWindow>
+        </WindowContent>
+    </TelerikWindow>
+}
+
+@if (showFormInstanceWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="95%" Height="95%">
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="@OnFormInstanceWindowClose" />
+        </WindowActions>
+        <WindowTitle>
+            <span><i class="fas fa-edit mr-2"></i>表單申請</span>
+        </WindowTitle>
+        <WindowContent>
+            <FormInstanceNewWindow FormTemplateId="@formTemplateId" WorkflowBranch="@workflowBranches.First()" OnPrevious="OnFormInstanceWindowClose" OnSave="OnFormInstanceWindowSave"></FormInstanceNewWindow>
+        </WindowContent>
+    </TelerikWindow>
+}
+<Breadcrumb />
+<TelerikCard Class="shadow m-2">
+    <CardBody>
+        <div class="d-flex align-items-end">
+            <TelerikFloatingLabel Text="搜尋表單名稱或描述" Class="text-secondary">
+                <TelerikTextBox Class="mr-3" Width="500px" @bind-Value="query.Keyword"></TelerikTextBox>
+            </TelerikFloatingLabel>
+            <TelerikFloatingLabel Text="選擇部門單位" Class="text-secondary">
+                <OrgUnitSelector Class="mr-3" Width="300px" @bind-Value="query.DepartmentId" DefaultText="請選擇" Size="md"></OrgUnitSelector>
+            </TelerikFloatingLabel>
+            <button class="btn btn-primary mr-2" @onclick="OnSearch"><i class="fas fa-search"></i>搜尋</button>
+            <button class="btn btn-light border-1 border-dark" @onclick="OnReflesh"><i class="fas fa-undo-alt"></i>清除</button>
+        </div>
+        @if (gridDatas.Any())
+        {
+            @foreach (var groups in gridDatas.Chunk(5))
+            {
+                <div class="d-flex m-3">
+                    @foreach (var item in groups)
+                    {
+                        <TelerikCard Class="shadow-sm form-card shadow mr-2" Width="20%">
+                            <CardBody>
+                                <div class="d-flex flex-column h-100">
+                                    <div class="d-flex">
+                                        <span class="fa-stack fa-lg mr-2">
+                                            <i class="fas fa-circle fa-stack-2x text-primary"></i>
+                                            <i class="fas fa-clipboard-list fa-stack-1x fa-inverse text-white"></i>
+                                        </span>
+                                        <div class="d-flex flex-column">
+                                            <h5 class="font-weight-bold">@item.FormTemplateName</h5>
+                                            <small class="text-secondary">@item.Description</small>
+                                        </div>
+                                    </div>
+                                    <div class="row mt-3">
+                                        <div class="col-12">
+                                            <h6>部  門 : @item.DepartmentName</h6>
+                                        </div>
+                                    </div>
+                                    <div class="row">
+                                        <div class="col-12">
+                                            <h6>版  本 : @item.Version</h6>
+                                        </div>
+                                    </div>
+                                    <div class="d-flex flex-fill justify-content-end align-items-end mt-3">
+                                        <button class="btn btn-primary btn-sm rounded-3" @onclick="e => OnNewFormInstance(item.Id, item.WorkflowJson)"><i class="fas fa-pen mr-2"></i>開始填寫</button>
+                                    </div>
+                                </div>
+                            </CardBody>
+                        </TelerikCard>
+                    }
+                </div>
+            }
+
+        }
+        else
+        {
+            <Banner Theme="warning" FullWidth="true" Class="mt-3">
+                沒有找到符合條件的表單模板
+            </Banner>
+        }
+
+    </CardBody>
+</TelerikCard>
+
+@code {
+    private List<GridModel> gridDatas = new List<GridModel>();
+    private QueryModel query = new QueryModel();
+    private List<WorkflowBranchModel> workflowBranches = new List<WorkflowBranchModel>();
+
+    private string formTemplateId = null!;
+    private bool showFormInstanceWindow;
+    private bool showFormBranchWindow;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await TodoAsync(async () =>
+        {
+            await LoadData();
+            await Task.Delay(400);
+        }, showSucess: false);
+    }
+
+    private async Task OnSearch()
+    {
+        await TodoAsync(async () =>
+        {
+            await LoadData();
+            await Task.Delay(300);
+        }, showSucess: false);
+    }
+
+    private void OnReflesh()
+    {
+        query = new QueryModel();    
+    }
+
+    private async Task LoadData()
+    {
+        var criteria = CriteriaFactory.Create(new
+        {
+            id = default(string)!,
+            formTemplateName = default(string)!,
+            description = default(string)!,
+            version = default(string)!,
+            workflowJson = default(string?),
+            status = default(int)!,
+            mdDate = default(DateTime)!,
+            mdUser = new
+            {
+                name = default(string)!,
+            },
+            department = new
+            {
+                id = default(string)!,
+                departmentName = default(string)!,
+            }
+        });
+
+        if (!string.IsNullOrEmpty(query.Keyword))
+        {
+            criteria.AddFilter(x => x.formTemplateName.Contains(query.Keyword) || x.description.Contains(query.Keyword));
+        }
+
+        if (!string.IsNullOrEmpty(query.DepartmentId))
+        {
+            criteria.AddFilter(x => x.department.id == query.DepartmentId);
+        }
+
+        criteria.AddFilter(x => x.status == StatusType.Enable);
+
+        var result = await queryExecutor.RunQueryAsync(criteria, "formTemplate");
+
+        if (result.Data is not null)
+        {
+            gridDatas = result.Data.Select(x => new GridModel
+            {
+                Id = x.id,
+                FormTemplateName = x.formTemplateName,
+                Description = x.description,
+                Version = x.version,
+                Status = x.status,
+                WorkflowJson = x.workflowJson ?? "",
+                DepartmentName = x.department.departmentName,
+                MDDate = x.mdDate.GetShortDateTime(),
+                MDUser = x.mdUser.name
+            }).ToList();
+        }
+    }
+
+    private async Task OnNewFormInstance(string id, string workflowJson)
+    {
+        var user = await GetUserAsync();
+        formTemplateId = id;
+        var branches = string.IsNullOrEmpty(workflowJson) ? new List<WorkflowBranchModel>() : JsonConvert.DeserializeObject<List<WorkflowBranchModel>>(workflowJson) ?? new List<WorkflowBranchModel>();
+
+        await TodoAsync(async () =>
+        {
+            var criteria = CriteriaFactory.Create(new
+            {
+                active = default(int),
+                statusId = default(int),
+                employee = new
+                {
+                    id = default(string)!,
+                    idNumber = default(string)!,
+                    cardCode = default(string)!,
+                    cname = default(string)!,
+                    roleTypes = new[]
+                    {
+                        new
+                        {
+                            id = default(string)!,
+                        }
+                    }
+                },
+                employeePosition = new
+                {
+                    id = default(string)!,
+                },
+                department = new
+                {
+                    id = default(string)!,
+                    departmentName = default(string)!,
+                }
+            });
+
+            criteria.AddFilter(x => x.statusId == 2);
+            criteria.AddFilter(x => x.active == 1);
+            criteria.AddFilter(x => x.employee.id == user.GetId());
+
+            var result = await queryExecutor.RunQueryAsync(criteria, "employeeCompanys");
+
+            if (result.Data is not null)
+            {
+                var item = result.Data.First();
+
+                var departmentId = item.department.id;
+                var positionId = item.employeePosition.id;
+                var roleIds = item.employee?.roleTypes?
+                    .Select(r => r?.id)
+                    .Where(id => !string.IsNullOrWhiteSpace(id))
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+
+                workflowBranches = branches.Where(x => BranchMatches(x, departmentId, positionId, roleIds)).ToList();
+
+                if (workflowBranches.Count() > 1)
+                {
+                    showFormBranchWindow = true;
+                }
+                else if (workflowBranches.Count() == 1)
+                {
+                    showFormInstanceWindow = true;
+                }
+                else
+                {
+                    await js.SweetAlertAsync("此表單簽核流程尚無匹配！");
+                }
+            }
+
+        }, showSucess: false);
+    }
+
+    private bool BranchMatches(WorkflowBranchModel branch, string departmentId, string positionId, HashSet<string>? userRoleIds)
+    {
+        if (branch is null) return false;
+
+        bool deptMatch = branch.DepartmentIds?.Contains(departmentId) == true
+                         || (branch.DepartmentIds is { Count: 0 } || branch.DepartmentIds is null);
+
+        bool posMatch = branch.PositionIds?.Contains(positionId) == true
+                         || (branch.PositionIds is { Count: 0 } || branch.PositionIds is null);
+
+        var branchRoleIds = branch.RoleTypeIds?
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase) ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        bool roleMatch = branchRoleIds.Count == 0 || (userRoleIds is not null && userRoleIds.Overlaps(branchRoleIds));
+
+        return deptMatch && posMatch && roleMatch;
+    }
+
+    private void OnFormInstanceWindowClose()
+    {
+        showFormInstanceWindow = false;
+    }
+
+    private void OnFormInstanceWindowSave()
+    {
+        showFormInstanceWindow = false;
+    }
+
+    private void OnFormBranchWindowClose()
+    {
+        showFormBranchWindow = false;
+    }
+
+    private void OnFormBranchWindowSave(WorkflowBranchModel item)
+    {
+        workflowBranches = new List<WorkflowBranchModel>();
+        workflowBranches.Add(item);
+        showFormBranchWindow = false;
+        showFormInstanceWindow = true;
+    }
+
+    class QueryModel
+    {
+        public string Keyword { get; set; } = null!;
+        public string DepartmentId { get; set; } = null!;
+        public int? Status { get; set; } = 1;
+    }
+
+    class GridModel
+    {
+        public string Id { get; set; } = null!;
+
+        public string FormTemplateName { get; set; } = null!;
+
+        public string Description { get; set; } = null!;
+
+        public string DepartmentName { get; set; } = null!;
+
+        public string WorkflowJson { get; set; } = null!;
+
+        public int Status { get; set; }
+
+        public string Version { get; set; } = null!;
+
+        public string MDDate { get; set; } = null!;
+
+        public string MDUser { get; set; } = null!;
+    }
+}
+

@@ -1,0 +1,143 @@
+﻿@inherits SiteComponentBase
+@inject IFileStorageClient fileStorageClient
+
+@if (this.showAttachmentWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="60%" MaxHeight="95%">
+        <WindowTitle>
+            檔案視窗
+        </WindowTitle>
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="OnAttachmentWindowClose" />
+        </WindowActions>
+        <WindowContent>
+            <UploadFile @bind-Value="valueProxy" UploadTypes="@UploadTypes" OnCancel="OnAttachmentWindowClose"></UploadFile>
+        </WindowContent>
+    </TelerikWindow>
+}
+
+<CollapsePanel DefaultOpen="true">
+    <TitleContent>
+        <div class="d-flex align-items-center">
+            <span class="font-weight-bold"><i class="fas fa-file-upload mr-2"></i>@Label</span>
+        </div>
+    </TitleContent>
+    <ChildContent>
+        <div class="row">
+            <div class="col-2 text-center">
+                <TelerikButton ThemeColor="primary" Enabled="@enabled" OnClick="ShowAttachmentWindow"><i class="fas fa-file-upload mr-2"></i>檔案上傳</TelerikButton>
+            </div>
+            <div class="col-10 d-flex">
+                @foreach (var item in documentInfos)
+                {
+                    <FileViewer DocumentInfo="@item"></FileViewer>
+                }
+            </div>
+        </div>
+    </ChildContent>
+</CollapsePanel>
+
+@code {
+    private bool enabled;
+    private List<DocumentInfoModel> documentInfos = new List<DocumentInfoModel>();
+
+    private bool showAttachmentWindow;
+    private int attachmentType;
+
+    private List<string> valueProxy
+    {
+        get => FormatValueAsString(this.Value);
+        set
+        {
+            var outValue = ParseValueFromString(value);
+
+            if (Value == outValue) return;
+
+            Value = outValue;
+            _ = ValueChanged.InvokeAsync(outValue);
+            _ = LoadData();
+
+        }
+    }
+
+    [Parameter]
+    public string? Value { get; set; }
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter]
+    public List<string> UploadTypes { get; set; } = new List<string>();
+    [Parameter] 
+    public string Class { get; set; } = string.Empty;
+    [Parameter] 
+    public string Label { get; set; } = string.Empty;
+    [Parameter]
+    public bool IsReview { get; set; }
+    [Parameter] 
+    public string Name { get; set; } = string.Empty;
+    [Parameter] 
+    public string Width { get; set; } = "100%";
+    [Parameter]
+    public string PlaceholderText { get; set; } = null!;
+    [Parameter]
+    public string DefaultValue { get; set; } = null!;
+    [Parameter]
+    public FieldPermissionModel FieldPermission { get; set; } = new FieldPermissionModel();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await TodoAsync(async () =>
+        {
+            await LoadData();
+
+            if (IsReview)
+            {
+                enabled = FieldPermission is null ? true : !FieldPermission.IsReadOnly;
+            }
+        }, showSucess: false);
+
+    }
+
+    private async Task LoadData()
+    {
+        documentInfos = new List<DocumentInfoModel>();
+
+        foreach (var item in valueProxy)
+        {
+            var result = await fileStorageClient.GetDocumentInfoAsync(item);
+
+            if (result is not null)
+            {
+                documentInfos.Add(new DocumentInfoModel
+                {
+                    Id = result.Id.ToString(),
+                    FileName = result.OriginalFileName,
+                    ContentType = result.ContentType,
+                    FileSize = result.FileSize,
+                    CRDate = result.CreatedTime.DateTime.GetShortDateTime()
+                });
+            }
+        }
+    }
+
+    private List<string> FormatValueAsString(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return new List<string>();
+
+        return JsonConvert.DeserializeObject<List<string>>(value) ?? new List<string>();
+    }
+
+    private string? ParseValueFromString(List<string> value)
+    {
+        return JsonConvert.SerializeObject(value);
+    }
+
+    private void ShowAttachmentWindow()
+    {
+        this.showAttachmentWindow = true;
+    }
+
+    private void OnAttachmentWindowClose()
+    {
+        this.showAttachmentWindow = false;
+    }
+}

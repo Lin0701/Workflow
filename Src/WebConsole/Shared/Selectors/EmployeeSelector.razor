@@ -1,0 +1,296 @@
+@inherits SiteComponentBase
+@using GraphQL.EntityFramework.Client
+@inject IWorkflowQueryExecutor queryExecutor
+
+@if (showNewWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="50%" Height="70%">
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="@OnNewWindowClose" />
+        </WindowActions>
+        <WindowTitle>
+            <h3>新增</h3>
+        </WindowTitle>
+        <WindowContent>
+            @if (employees != null)
+            {
+                <TelerikGrid Data="@employees" Class="shadow mt-4">
+                    <GridColumns>
+                        <GridColumn Field="@nameof(EmployeeData.CardCode)" Title="卡號" TextAlign="@ColumnTextAlign.Center" />
+                        <GridColumn Field="@nameof(EmployeeData.Cname)" Title="姓名" TextAlign="@ColumnTextAlign.Center" />
+                        <GridCommandColumn Width="100px">
+                            <GridCommandButton ThemeColor="primary" OnClick="OnNewEmployeeClick">新增</GridCommandButton>
+                        </GridCommandColumn>
+                    </GridColumns>
+                    <NoDataTemplate>
+                        <strong>
+                            無 資 料
+                        </strong>
+                    </NoDataTemplate>
+                </TelerikGrid>
+            }
+        </WindowContent>
+    </TelerikWindow>
+}
+
+<div class="container">
+    <div class="row justify-content-center">
+        <div class="col-12">
+            <div class="card shadow">
+                <div class="card-body">
+                    <form>
+                        <div class="form-group row">
+                            <div class="col-6">
+                                <TelerikDropDownList Data="@selectTypes" @bind-Value="selectType" ValueField="Key" TextField="Value" DefaultText="" Width="100%">
+                                    <DropDownListSettings>
+                                        <DropDownListPopupSettings Height="auto"></DropDownListPopupSettings>
+                                    </DropDownListSettings>
+                                    <ItemTemplate>
+                                        @{
+                                            var item = (KeyValuePair<int, string>)context;
+                                            <strong>@item.Key</strong>
+                                            <text>-</text>
+                                            <strong>@item.Value</strong>
+                                        }
+                                    </ItemTemplate>
+                                </TelerikDropDownList>
+                            </div>
+                            <div class="col-6">
+                                <TelerikTextBox @bind-Value="@searchText"></TelerikTextBox>
+                            </div>
+                        </div>
+                        <div class="form-group row justify-content-center">
+                            <button type="button" class="btn btn-primary mr-2" @onclick="OnSearchButtonClick">查詢</button>
+                            <button type="button" class="btn btn-secondary" @onclick="OnCancel">上一頁</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<KeyValuePair<int, string>> selectTypes = new List<KeyValuePair<int, string>>
+    {
+        new KeyValuePair<int, string>(1, "卡號"),
+        new KeyValuePair<int, string>(2, "工號"),
+        new KeyValuePair<int, string>(3, "身分證"),
+        new KeyValuePair<int, string>(4, "姓名")
+    };
+    private List<EmployeeData>? employees;
+
+    private int selectType = 1;
+    private string searchText = "";
+    private string employeeName = "";
+
+    private bool showNewWindow = false;
+
+    private string value = null!;
+
+    [Parameter]
+    public string Value { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback<KeyValuePair<string, string>> ValueChanged { get; set; }
+
+    [Parameter]
+    public string DepartmentId { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback<EmployeeData> OnChange { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!string.IsNullOrEmpty(this.Value))
+        {
+            var criteria = CriteriaFactory.Create(new
+            {
+                id = default(string)!,
+                cname = default(string)!
+            });
+
+            criteria.AddFilter(x => x.id == this.Value);
+            var result = await queryExecutor.RunQueryAsync(criteria, "employees");
+
+            this.employeeName = result.Data[0].cname;
+        }
+
+        await base.OnInitializedAsync();
+    }
+
+    private async Task OnSearchButtonClick()
+    {
+        await TodoAsync(async () =>
+        {
+            if (string.IsNullOrWhiteSpace(searchText))
+            {
+                return;
+            }
+
+            await LoadEmployees(selectType);
+            showNewWindow = true;
+        }, showSucess: false);
+    }
+
+    private async Task LoadEmployees(int type)
+    {
+        var employeeDatas = new List<EmployeeData>();
+        employeeDatas.AddRange(await GetDepartmentEmployees(type));
+        if (!string.IsNullOrEmpty(this.DepartmentId))
+        {
+            employeeDatas.AddRange(await GetTransferDepartmentEmployees(type));
+        }
+
+        this.employees = employeeDatas.OrderBy(x => x.CardCode).ToList();
+    }
+
+    private async Task<List<EmployeeData>> GetDepartmentEmployees(int type)
+    {
+        var criteria = CriteriaFactory.Create(new
+        {
+            id = default(string)!,
+            active = default(int),
+            leaveOffice = default(DateTime?),
+            statusId = default(int),
+            employee = new
+            {
+                id = default(string)!,
+                idNumber = default(string)!,
+                employeeID = default(string)!,
+                cardCode = default(string)!,
+                cname = default(string)!
+            },
+            department = new
+            {
+                id = default(string)!,
+                departmentName = default(string)!,
+            }
+        });
+
+        criteria.AddFilter(x => x.active == 1 && !x.leaveOffice.HasValue); //開放能查詢離職人員
+
+        if (!string.IsNullOrEmpty(DepartmentId))
+        {
+            criteria.AddFilter(x => x.department.id == this.DepartmentId);
+        }
+
+        switch (type)
+        {
+            case 1:
+                criteria.AddFilter(x => x.employee.cardCode.Contains(this.searchText));
+                break;
+            case 2:
+                criteria.AddFilter(x => x.employee.employeeID.Contains(this.searchText));
+                break;
+            case 3:
+                criteria.AddFilter(x => x.employee.idNumber.Contains(this.searchText));
+                break;
+            case 4:
+                criteria.AddFilter(x => x.employee.cname.Contains(this.searchText));
+                break;
+        }
+
+        var result = await queryExecutor.RunQueryAsync(criteria, "employeeCompanys");
+
+        return result.Data.Select(x => new EmployeeData
+            {
+                Id = x.employee.id,
+                CardCode = x.employee.cardCode,
+                Cname = x.employee.cname,
+                IDNumber = x.employee.idNumber,
+                EmployeeID = x.employee.employeeID
+            }).ToList();
+    }
+
+    private async Task<List<EmployeeData>> GetTransferDepartmentEmployees(int type)
+    {
+        var criteria = CriteriaFactory.Create(
+            new
+            {
+                employee = new
+                {
+                    id = default(string)!,
+                    idNumber = default(string)!,
+                    employeeID = default(string)!,
+                    cardCode = default(string)!,
+                    cname = default(string)!
+                },
+                transferDepartment = new
+                {
+                    id = default(string)!
+                }
+            }
+        );
+
+        criteria.AddFilter(x => x.transferDepartment.id == this.DepartmentId);
+
+        switch (type)
+        {
+            case 1:
+                criteria.AddFilter(x => x.employee.cardCode.Contains(this.searchText));
+                break;
+            case 2:
+                criteria.AddFilter(x => x.employee.employeeID.Contains(this.searchText));
+                break;
+            case 3:
+                criteria.AddFilter(x => x.employee.idNumber.Contains(this.searchText));
+                break;
+            case 4:
+                criteria.AddFilter(x => x.employee.cname.Contains(this.searchText));
+                break;
+        }
+
+        var result = await queryExecutor.RunQueryAsync(criteria, "employeeTransferDepartments");
+
+        return result.Data.Select(x => new EmployeeData
+            {
+                Id = x.employee.id,
+                CardCode = x.employee.cardCode,
+                Cname = x.employee.cname,
+                IDNumber = x.employee.idNumber,
+                EmployeeID = x.employee.employeeID
+            }).ToList();
+    }
+
+    private async Task OnNewEmployeeClick(GridCommandEventArgs args)
+    {
+        var item = (EmployeeData)args.Item;
+
+        this.selectType = 1;
+        this.searchText = "";
+        this.employees = null;
+        showNewWindow = false;
+
+        this.employeeName = item.Cname;
+        this.Value = item.Id;
+
+        var keyValue = new KeyValuePair<string, string>(item.Id, item.Cname);
+
+        await ValueChanged.InvokeAsync(keyValue);
+        await OnChange.InvokeAsync(item);
+    }
+
+    private void OnNewWindowClose()
+    {
+        showNewWindow = false;
+    }
+
+    private void OnCancel()
+    {
+        OnClose.InvokeAsync();
+    }
+
+    public class EmployeeData
+    {
+        public string Id { get; set; } = null!;
+        public string Cname { get; set; } = null!;
+        public string EmployeeID { get; set; } = null!;
+        public string IDNumber { get; set; } = null!;
+        public string CardCode { get; set; } = null!;
+    }
+}

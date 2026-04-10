@@ -1,0 +1,317 @@
+﻿@inherits SiteComponentBase
+@page "/Template/FormTemplate"
+@inject IWorkflowQueryExecutor queryExecutor
+@inject IWorkflowClient workflowClient
+
+@if (showNewWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="50%" MaxHeight="95%">
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="@OnNewWindowClose" />
+        </WindowActions>
+        <WindowTitle>
+            <span>表單模板 - 新增</span>
+        </WindowTitle>
+        <WindowContent>
+            <FormTemplateWindow OnCancel="OnNewWindowClose" OnSave="OnNewWindowSave"></FormTemplateWindow>
+        </WindowContent>
+    </TelerikWindow>
+}
+
+@if (showEditWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="50%" MaxHeight="95%">
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="@OnEditWindowClose" />
+        </WindowActions>
+        <WindowTitle>
+            <span>表單模板 - @formTemplateName</span>
+        </WindowTitle>
+        <WindowContent>
+            <FormTemplateWindow FormTemplateId="@formTemplateId" OnCancel="OnEditWindowClose" OnSave="OnEditWindowSave"></FormTemplateWindow>
+        </WindowContent>
+    </TelerikWindow>
+}
+
+@if (showPreviewWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="65%" MaxHeight="95%">
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="@OnPreviewWindowClose" />
+        </WindowActions>
+        <WindowTitle>
+            <span>模板預覽 - @formTemplateName</span>
+        </WindowTitle>
+        <WindowContent>
+            <FormTemplatePreviewWindow FormTemplateId="@formTemplateId" OnCancel="OnPreviewWindowClose"></FormTemplatePreviewWindow>
+        </WindowContent>
+    </TelerikWindow>
+}
+
+<Breadcrumb />
+<TelerikCard Class="shadow m-3">
+    <CardBody>
+        <h3><i class="fas fa-copy fa-lg mr-2"></i>表單模板列表</h3>
+        <div class="d-flex align-items-end mt-2">
+            <TelerikFloatingLabel Text="搜尋表單名稱或描述" Class="text-secondary">
+                <TelerikTextBox Class="mr-3" Width="500px" @bind-Value="query.Keyword"></TelerikTextBox>
+            </TelerikFloatingLabel>
+            <TelerikFloatingLabel Text="選擇部門單位" Class="text-secondary">
+                <OrgUnitSelector Class="mr-3" Width="300px" @bind-Value="query.DepartmentId" DefaultText="請選擇"></OrgUnitSelector>
+            </TelerikFloatingLabel>
+            <TelerikFloatingLabel Text="選擇模板狀態" Class="text-secondary">
+                <StatusSelector Class="mr-3" Width="300px" @bind-Value="query.Status" DefaultText="請選擇"></StatusSelector>
+            </TelerikFloatingLabel>
+            <button class="btn btn-primary mr-2" @onclick="OnSearch"><i class="fas fa-search mr-2"></i>搜尋</button>
+            <button class="btn btn-light border-1 border-dark" @onclick="OnReflesh"><i class="fas fa-undo-alt mr-2"></i>清除</button>
+        </div>
+
+        <div class="container-fluid mt-3">
+            <div class="d-flex justify-content-end">
+                <TelerikButton Icon="plus" ThemeColor="primary" OnClick="OnNewWindowOpen">新增模板</TelerikButton>
+            </div>
+            <TelerikGrid Data="@gridDatas" Sortable="false" SortMode="@SortMode.Single" Pageable="true" PageSize=@pageSize Class="shadow mt-2">
+                <GridColumns>
+                    <GridColumn Title="模板名稱" Width="30%" TextAlign="@ColumnTextAlign.Center">
+                        <Template>
+                            @{
+                                var item = (GridModel)context;
+
+                                <span>@item.FormTemplateName</span>
+                                <br />
+                                <SmallText>@item.Description</SmallText>
+                            }
+                        </Template>
+                    </GridColumn>
+                    <GridColumn Field="@nameof(GridModel.UnitName)" Title="單位名稱" TextAlign="@ColumnTextAlign.Center" />
+                    <GridColumn Field="@nameof(GridModel.Version)" Title="版本" TextAlign="@ColumnTextAlign.Center" />
+                    <GridColumn Title="狀態" TextAlign="@ColumnTextAlign.Center" >
+                        <Template>
+                            @{
+                                var item = (GridModel)context;
+
+                                <Chip Title="@(DescriptionExtensions.GetDescriptionText<StatusType>(item.Status))" 
+                                      Color="@StatusExtensions.GetChipColor(item.Status)"></Chip>
+                            }
+                        </Template>
+                    </GridColumn>
+                    <GridColumn Title="最後修改" TextAlign="@ColumnTextAlign.Left">
+                        <Template>
+                            @{
+                                var item = (GridModel)context;
+
+                                <span>@item.MDDate</span>
+                                <br />
+                                <SmallText>by @item.MDUser</SmallText>
+                            }
+                        </Template>
+                    </GridColumn>
+                    <GridCommandColumn Width="200px" Title="操作">
+                        @{
+                            var item = (GridModel)context;
+
+                            <div class="d-flex justify-content-around">
+                                <button class="btn rounded-circle btn-light" @onclick="e => OnPreviewWindowOpen(item)"><i class="fas fa-eye"></i></button>
+                                <button class="btn rounded-circle btn-light" @onclick="e => OnEditWindowOpen(item)"><i class="fas fa-pen text-primary"></i></button>
+                                <button class="btn rounded-circle btn-light" @onclick="e => OnDelete(item.Id)"><i class="fas fa-trash text-danger"></i></button>
+                            </div>
+                        }
+                    </GridCommandColumn>
+                </GridColumns>
+                <NoDataTemplate>
+                    <div class="text-center py-4">
+                        <i class="fas fa-file fa-3x text-muted mb-3"></i>
+                        <h5 class="text-muted">暫無模板</h5>
+                        <p class="text-muted">請先選擇上方新增按鈕建立第一筆表單模板</p>
+                    </div>
+                </NoDataTemplate>
+            </TelerikGrid>
+        </div>
+    </CardBody>
+</TelerikCard>
+
+
+@code {
+    private List<GridModel> gridDatas = new List<GridModel>();
+    private QueryModel query = new QueryModel();
+
+    private string formTemplateId = null!;
+    private string formTemplateName = null!;
+
+    private bool showNewWindow;
+    private bool showEditWindow;
+    private bool showPreviewWindow;
+
+    private int pageSize = 10;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await TodoAsync(async () =>
+        {
+            await LoadData();
+
+            await Task.Delay(300);
+        }, showSucess: false);
+    }
+
+    private async Task LoadData()
+    {
+        var criteria = CriteriaFactory.Create(new
+        {
+            id = default(string)!,
+            formTemplateName = default(string)!,
+            description = default(string)!,
+            version = default(string)!,
+            status = default(int)!,
+            mdDate = default(DateTime)!,
+            mdUser = new
+            {
+                name = default(string)!,
+            },
+            department = new
+            {
+                id = default(string)!,
+                departmentName = default(string)!,
+            }
+        });
+
+        if (!string.IsNullOrEmpty(query.Keyword))
+        {
+            criteria.AddFilter(x => x.formTemplateName.Contains(query.Keyword) || x.description.Contains(query.Keyword));
+        }
+
+        if (!string.IsNullOrEmpty(query.DepartmentId))
+        {
+            criteria.AddFilter(x => x.department.id == query.DepartmentId);
+        }
+
+        if (query.Status.HasValue)
+        {
+            criteria.AddFilter(x => x.status == query.Status.Value);
+        }
+
+        var result = await queryExecutor.RunQueryAsync(criteria, "formTemplate");
+
+        if (result.Data is not null)
+        {
+            gridDatas = result.Data.Select(x => new GridModel
+            {
+                Id = x.id,
+                FormTemplateName = x.formTemplateName,
+                Description = x.description,
+                Version = x.version,
+                Status = x.status,
+                UnitName = x.department.departmentName,
+                MDDate = x.mdDate.GetShortDateTime(),
+                MDUser = x.mdUser.name
+            }).ToList();
+        }
+    }
+
+    private async Task OnSearch()
+    {
+        await TodoAsync(async () =>
+        {
+            await LoadData();
+            await Task.Delay(300);
+        }, showSucess: false);
+    }
+
+    private void OnReflesh()
+    {
+        query = new QueryModel();
+    }
+
+    private void OnNewWindowOpen()
+    {
+        this.showNewWindow = true;
+    }
+
+    private void OnNewWindowClose()
+    {
+        this.showNewWindow = false;
+    }
+
+    private async Task OnNewWindowSave()
+    {
+        this.showNewWindow = false;
+        await LoadData();
+    }
+
+    private void OnEditWindowOpen(GridModel item)
+    {
+        this.formTemplateId = item.Id;
+        this.formTemplateName = item.FormTemplateName;
+
+        this.showEditWindow = true;
+    }
+
+    private void OnEditWindowClose()
+    {
+        this.showEditWindow = false;
+    }
+
+    private async Task OnEditWindowSave()
+    {
+        this.showEditWindow = false;
+        await LoadData();
+    }
+
+    private void OnPreviewWindowOpen(GridModel item)
+    {
+        this.formTemplateId = item.Id;
+        this.formTemplateName = item.FormTemplateName;
+
+        this.showPreviewWindow = true;
+    }
+
+    private void OnPreviewWindowClose()
+    {
+        this.showPreviewWindow = false;
+    }
+
+    private async Task OnDelete(string id)
+    {
+        if (await js.SweetAlertConfirmAsync(message: "是否要刪除表單模板？"))
+        {
+            await TodoAsync(async () =>
+            {
+                var user = await GetUserAsync();
+
+                await workflowClient.DeleteFormTemplateAsync(new DeleteFormTemplateCommand
+                {
+                    FormTemplateId = id,
+                    UserId = user.GetId()
+                });
+
+                await LoadData();
+            }, successMessage: "刪除成功");
+        }
+    }
+
+    class QueryModel
+    {
+        public string Keyword { get; set; } = null!;
+        public string DepartmentId { get; set; } = null!;
+        public int? Status { get; set; }
+    }
+
+    class GridModel
+    {
+        public string Id { get; set; } = null!;
+
+        public string FormTemplateName { get; set; } = null!;
+
+        public string Description { get; set; } = null!;
+
+        public string UnitName { get; set; } = null!;
+
+        public int Status { get; set; }
+
+        public string Version { get; set; } = null!;
+
+        public string MDDate { get; set; } = null!;
+
+        public string MDUser { get; set; } = null!;
+    }
+}

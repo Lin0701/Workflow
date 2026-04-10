@@ -1,0 +1,190 @@
+#blazor-error-ui {
+    background: lightyellow;
+    bottom: 0;
+    box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2);
+    display: none;
+    left: 0;
+    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
+    width: 100%;
+    z-index: 99999;
+    position: absolute;
+    top: 300px;
+    height: 42px;
+}
+
+#blazor-error-ui .dismiss {
+    cursor: pointer;
+    position: absolute;
+    right: 0.75rem;
+    top: 0.5rem;
+}
+
+.box {
+    width: 100%;
+    height: 100vh
+}
+
+.no-headers-grid .k-grid-header {
+    display: none;
+}
+
+.k-loader-container {
+    z-index: 99998;
+}
+
+.k-input-inner {
+    background-color: white;
+}
+
+.k-picker:focus-within {
+    box-shadow: 0 0 0 0.25rem rgb(13 110 253 / 25%);
+}
+
+.k-textbox-uppercase .k-input-inner {
+    text-transform: uppercase;
+}
+
+/* grid  */
+/* row header highlight  */
+.k-grid td.k-grid-header-highlight {
+    background-color: #BEC5DE;
+}
+
+/* row highlight  */
+.k-grid .k-grid-table .k-master-row:hover {
+    background-color: #BEC5DE;
+}
+
+/* row selected  */
+.k-grid tr.k-state-selected {
+    background-color: #FAF4FF;
+}
+
+/* non-sortable headers */
+.k-grid-header .k-header {
+    text-align: center;
+}
+
+.k-grid-header .k-header.left-align {
+    text-align: left;
+}
+
+.k-grid-header .k-header.center-align {
+    text-align: left;
+}
+
+.k-grid-header .k-header.right-align {
+    text-align: left;
+}
+
+/* sortable headers */
+.k-grid .k-header .k-cell-inner > .k-link {
+    color: blue;
+}
+
+.k-grid .k-header .k-cell-inner > .k-link:hover {
+    text-decoration: underline;
+}
+
+.k-grid-header .k-header .k-cell-inner {
+    justify-content: center;
+}
+
+.k-grid-header .k-header.left-align .k-cell-inner {
+    justify-content: left;
+}
+
+.k-grid-header .k-header.center-align .k-cell-inner {
+    justify-content: left;
+}
+
+.k-grid-header .k-header.right-align .k-cell-inner {
+    justify-content: left;
+}
+
+.panelbar-content {
+    padding: 20px;
+    font-size: 1.2em;
+    margin: 0 auto;
+    width: 400px;
+    text-align: center;
+}
+
+.field-card {
+    height: 596px;
+    overflow-y: auto;
+}
+
+.telerik-textarea {
+    height: 150px;
+}
+
+
+.k-window-titlebar {
+    background: linear-gradient( 180deg, rgba(3, 31, 111, 1) 10%, rgba(3, 31, 111, 0.6) 100% ); /* 你的顏色 */
+    border-color: transparent;
+    color: white;
+}
+
+/* site.css 或 wwwroot/css/site.css */
+.swal2-container.swal-on-top {
+    z-index: 2147483647 !important; /* int32 的最大值，幾乎保證在最上層 */
+}
+
+/* 讓浮動標籤不要被裁切、標籤層級在上 */
+.k-floating-label-container {
+    position: relative;
+    overflow: visible;
+}
+
+    .k-floating-label-container .k-label {
+        z-index: 3;
+        opacity: 1; /* 某些自訂樣式可能把它設成 0，這裡強制顯示 */
+        pointer-events: none;
+    }
+
+/* 需要自訂強制「框內→上緣」的話，可用這兩個狀態 class（選用） */
+.flb .k-label {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    transition: all .15s ease;
+}
+
+.flb.is-filled .k-label,
+.flb:focus-within .k-label {
+    top: -8px;
+    left: 8px;
+    transform: none;
+    font-size: .75rem;
+    padding: 0 .25rem;
+    background: var(--kendo-color-surface, #fff);
+}
+
+/* 保證輸入框不壓到標籤 */
+.k-floating-label-container .k-input,
+.k-floating-label-container .k-textbox {
+    position: relative;
+    z-index: 2;
+}
+
+.text-justify-full {
+    display: inline-block;
+    width: 3em; /* 中文可用 em */
+    text-align: justify;
+    text-align-last: justify;
+}
+
+.text-spread {
+    display: inline-block; /* 重要 */
+    width: 6em; /* 關鍵：控制左右距離 */
+    text-align: justify;
+    text-align-last: justify; /* 核心 */
+}
+
+.readonly-style {
+    pointer-events: none; /* 禁止滑鼠點擊/觸發事件 */
+    background-color: #f9f9f9; /* 稍微變色模擬唯讀感 */
+    border-color: #e5e5e5;
+}

@@ -1,0 +1,283 @@
+﻿@inherits SiteComponentBase
+@page "/Dashboard"
+@inject IWorkflowClient workflowClient
+
+<Breadcrumb />
+<div class="d-flex justify-content-around">
+    <TelerikCard Class="shadow rounded-3" Width="23%">
+        <CardBody>
+            <div class="flex-column justify-content-start">
+                <h6 class="text-secondary font-weight-bold">@topBoard.MonthTag 已結案數</h6>
+                <h4 class="text-primary">@topBoard.TotalCase 件</h4>
+                <small class="text-warning"></small>
+            </div>
+        </CardBody>
+    </TelerikCard>
+    <TelerikCard Class="shadow rounded-3" Width="23%">
+        <CardBody>
+            <div class="flex-column justify-content-start">
+                <h6 class="text-secondary font-weight-bold">目前待簽核總數</h6>
+                <h4 class="text-primary">@topBoard.PendingCount 件</h4>
+                <small></small>
+            </div>
+        </CardBody>
+    </TelerikCard>
+    <TelerikCard Class="shadow rounded-3" Width="23%">
+        <CardBody>
+            <div class="flex-column justify-content-start">
+                <h6 class="text-secondary font-weight-bold">@topBoard.MonthTag 平均簽核時效</h6>
+                <h4 class="text-primary">@topBoard.AvgHours 小時</h4>
+                @{
+                    var color = topBoard.TrendPercent < 0 ? "text-danger" : topBoard.TrendPercent == 0 ? "text-secondary" : "text-success";
+                    var text = topBoard.TrendPercent < 0 ? "▼ 較上月下降" : topBoard.TrendPercent == 0 ? "– 較上月相同" : "▲ 較上月提升";
+                    text += $"{topBoard.TrendPercent.ToString("N")}%";
+                }
+                <small class="@color">@text</small>
+            </div>
+        </CardBody>
+    </TelerikCard>
+    <TelerikCard Class="shadow rounded-3" Width="23%">
+        <CardBody>
+            <div class="flex-column justify-content-start">
+                <h6 class="text-secondary font-weight-bold">累計節省紙張</h6>
+                <h4 class="text-primary">@topBoard.SavePaperCount 張</h4>
+                <small class="text-success">符合 ESG 減碳目標</small>
+            </div>
+        </CardBody>
+    </TelerikCard>
+</div>
+<div class="row mt-3">
+    <div class="col-8">
+        <TelerikCard Class="shadow">
+            <CardBody>
+                <div class="d-flex justify-content-between align-items-end">
+                    <h6 class="text-danger"><i class="fas fa-exclamation-triangle text-warning mr-2"></i>停滯案件預警 (超過 48 小時未處理)</h6>
+                </div>
+                <TelerikGrid Data="@gridDatas" Sortable="false" SortMode="@SortMode.Single">
+                    <GridColumns>
+                        <GridColumn Field="@nameof(GridModel.FormNo)" Title="案件編號" TextAlign="@ColumnTextAlign.Center" />
+                        <GridColumn Field="@nameof(GridModel.FormName)" Title="表單名稱" TextAlign="@ColumnTextAlign.Center" />
+                        <GridColumn Field="@nameof(GridModel.Applicant)" Title="申請人" TextAlign="@ColumnTextAlign.Center" />
+                        <GridColumn Field="@nameof(GridModel.StageName)" Title="目前關卡" TextAlign="@ColumnTextAlign.Center" />
+                        <GridColumn Field="@nameof(GridModel.StagnantHours)" Title="停滯時間(小時)" TextAlign="@ColumnTextAlign.Center" />
+                    </GridColumns>
+                    <NoDataTemplate>
+                        <Banner Theme="warning" FullWidth="true" Class="d-flex justify-content-center">
+                            目前無案件
+                        </Banner>
+                    </NoDataTemplate>
+                </TelerikGrid>
+            </CardBody>
+        </TelerikCard>
+    </div>
+    <div class="col-4">
+        <div class="flex-column">
+            <TelerikCard Class="shadow" Width="100%">
+                <CardBody>
+                    <div class="d-flex">
+                        <TIASDateInput @bind-Value="query.AvgTimeDate" Format="DateInputFormat.Year" Width="100px" Size="sm" Class="mr-2"></TIASDateInput>
+                        <button type="button" class="btn btn-sm btn-primary" @onclick="e => AvgTimeDataSearch()"><i class="fas fa-search mr-2"></i>搜尋</button>
+                    </div>
+                    <h5 class="mt-2">@lastQuery.AvgTimeDate.Year 年平均處理小時</h5>
+                    <TelerikChart Width="100%">
+                        <ChartSeriesItems>
+                            <ChartSeries Type="ChartSeriesType.Line"
+                                         Data="@avgDatas"
+                                         Field="@nameof(ChartModel.Value)"
+                                         CategoryField="@nameof(ChartModel.Category)"
+                                         Style="ChartSeriesStyle.Smooth">
+                                <ChartSeriesTooltip Visible="true"></ChartSeriesTooltip>
+                            </ChartSeries>
+                        </ChartSeriesItems>
+                        <ChartCategoryAxes>
+                            <ChartCategoryAxis BaseUnit="@ChartCategoryAxisBaseUnit.Fit"></ChartCategoryAxis>
+                        </ChartCategoryAxes>
+                        <ChartValueAxes>
+                            <ChartValueAxis>
+                                <ChartValueAxisTitle Text="單位：小時" />
+                            </ChartValueAxis>
+                        </ChartValueAxes>
+                    </TelerikChart>
+                </CardBody>
+            </TelerikCard>
+            <TelerikCard Class="shadow mt-2" Width="100%">
+                <CardBody>
+                    <div class="d-flex">
+                        <TIASDateInput @bind-Value="query.DeptCaseDate" Format="DateInputFormat.Year" Width="100px" Size="sm" Class="mr-2"></TIASDateInput>
+                        <button type="button" class="btn btn-sm btn-primary" @onclick="e => DeptCaseDataSearch()"><i class="fas fa-search mr-2"></i>搜尋</button>
+                    </div>
+                    <h5 class="mt-2">@lastQuery.DeptCaseDate.Year 年各部門結案案件佔比</h5>
+                    <TelerikChart Width="100%">
+                        <ChartSeriesItems>
+                            <ChartSeries Type="ChartSeriesType.Donut"
+                                         Data="@deptDatas"
+                                         Field="@nameof(ChartModel.Value)"
+                                         CategoryField="@nameof(ChartModel.Category)">
+                                <ChartSeriesLabels Visible="true" Position="ChartSeriesLabelsPosition.OutsideEnd"></ChartSeriesLabels>
+                            </ChartSeries>
+                        </ChartSeriesItems>
+                        <ChartLegend Position="ChartLegendPosition.Bottom"></ChartLegend>
+                    </TelerikChart>
+                </CardBody>
+            </TelerikCard>
+        </div>
+    </div>
+</div>
+
+@code {
+    private TopBoardModel topBoard = new TopBoardModel();
+    private List<GridModel> gridDatas = new List<GridModel>();
+    private List<ChartModel> deptDatas = new List<ChartModel>();
+    private List<ChartModel> avgDatas = new List<ChartModel>();
+    private SearchModel query = new SearchModel();
+    private SearchModel lastQuery = new SearchModel();
+
+
+    protected override async Task OnInitializedAsync()
+    {
+        await TodoAsync(async () =>
+        {
+            var task1 = GetAverageTimeData();
+            var task2 = GetPendingReviewData();
+            var task3 = GetSavePaperData();
+            var task4 = GetStayCaseData();
+            var task5 = GetDeptCaseData();
+            var task6 = GetAvgData();
+
+            await Task.WhenAll(task1, task2, task3, task4, task5, task6);
+
+        }, showSucess: false);
+    }
+
+    private async Task GetAverageTimeData()
+    {
+        var result = await workflowClient.GetAverageTimeDataAsync();
+
+        if (result is not null)
+        {
+            topBoard.TotalCase = ((long)result["TotalCase"]).ToString();
+            topBoard.AvgHours = ((double)result["AvgHours"]).ToString("N");
+            topBoard.MonthTag = (string)result["MonthTag"];
+            topBoard.TrendPercent = (double)result["TrendPercent"];
+        }
+    }
+
+    private async Task GetPendingReviewData()
+    {
+        var result = await workflowClient.GetPendingReviewDataAsync();
+
+        if (result is not null)
+        {
+            topBoard.PendingCount = result;
+        }
+    }
+
+    private async Task GetSavePaperData()
+    {
+        var result = await workflowClient.GetSavePaperDataAsync();
+
+        if (result is not null)
+        {
+            topBoard.SavePaperCount = result;
+        }
+    }
+
+    private async Task GetStayCaseData()
+    {
+        var result = await workflowClient.GetStayCaseDataAsync();
+
+        if (result is not null)
+        {
+            gridDatas = result.Select(x => new GridModel
+            {
+                FormNo = (string)x["FormNo"],
+                FormName = (string)x["FormName"],
+                StageName = (string)x["StageName"],
+                Applicant = (string)x["Applicant"],
+                StagnantHours = ((double)x["StagnantHours"]).ToString("N"),
+            }).ToList();
+        }
+    }
+
+    private async Task GetDeptCaseData()
+    {
+        var result = await workflowClient.GetDeptCaseDataAsync(query.DeptCaseDate);
+
+        if (result is not null)
+        {
+            deptDatas = result.Select(x => new ChartModel
+            {
+                Category = (string)x["DepartmentName"],
+                Value = (long)x["TotalCase"],
+            }).ToList();
+
+            if (!deptDatas.Any())
+            {
+                deptDatas.Add(new ChartModel
+                {
+                    Category = "無",
+                    Value = 100
+                });
+            }
+        }
+    }
+
+    private async Task GetAvgData()
+    {
+        var result = await workflowClient.GetAvgDataAsync(query.AvgTimeDate);
+
+        if (result is not null)
+        {
+            avgDatas = result.Select(x => new ChartModel
+            {
+                Category = (string)x["Month"] + "月",
+                Value = (long)x["TotalHour"],
+            }).ToList();
+        }
+    }
+
+    private async Task AvgTimeDataSearch()
+    {
+        lastQuery.AvgTimeDate = query.AvgTimeDate;
+
+        await GetAvgData();
+    }
+
+    private async Task DeptCaseDataSearch()
+    {
+        lastQuery.DeptCaseDate = query.DeptCaseDate;
+
+        await GetDeptCaseData();
+    }
+
+    class SearchModel
+    {
+        public DateTime AvgTimeDate { get; set; } = DateTime.Now;
+        public DateTime DeptCaseDate { get; set; } = DateTime.Now;
+    }
+
+    class TopBoardModel
+    {
+        public string MonthTag { get; set; } = null!;
+        public string TotalCase { get; set; } = null!;
+        public string AvgHours { get; set; } = null!;
+        public double TrendPercent { get; set; }
+        public string PendingCount { get; set; } = null!;
+        public string SavePaperCount { get; set; } = null!;
+    }
+
+    class ChartModel
+    {
+        public string Category { get; set; } = null!;
+        public double? Value { get; set; }
+    }
+
+    class GridModel
+    {
+        public string FormNo { get; set; } = null!;
+        public string FormName { get; set; } = null!;
+        public string StageName { get; set; } = null!;
+        public string Applicant { get; set; } = null!;
+        public string StagnantHours { get; set; } = null!;
+    }
+}

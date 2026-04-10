@@ -1,0 +1,177 @@
+﻿@using System.Numerics
+@inherits SiteComponentBase
+@inject IWorkflowQueryExecutor queryExecutor
+
+<TelerikCard Class="shadow">
+    <CardBody>
+        <EditForm Model="Model" OnValidSubmit="@HandleValidSubmit">
+            <DataAnnotationsValidator />
+            <div class="d-flex justify-content-around m-2">
+                <TelerikFloatingLabel Text="關卡類型" Class="w-100 text-secondary mr-2">
+                    <TelerikDropDownList Data="@stageTypes"
+                                         @bind-Value="@Model.StageType"
+                                         Filterable="true"
+                                         Size="lg"
+                                         FillMode="solid"
+                                         Rounded="lg"
+                                         ValueField="Key"
+                                         TextField="Value"
+                                         DefaultText="請選擇">
+                    </TelerikDropDownList>
+                </TelerikFloatingLabel>
+                <TelerikFloatingLabel Text="關卡代碼" Class="w-100 text-secondary">
+                    <TelerikNumericTextBox @bind-Value="@Model.StageOrder" Size="lg"></TelerikNumericTextBox>
+                </TelerikFloatingLabel>
+            </div>
+            <div class="row">
+                <div class="col-6">
+                    <TelerikValidationMessage For="@(() => Model.StageType)" />
+                    <TelerikValidationTooltip For="@(() => Model.StageType)" TargetSelector="#StageType" />
+                </div>
+                <div class="col-6">
+                    <TelerikValidationMessage For="@(() => Model.StageOrder)" />
+                    <TelerikValidationTooltip For="@(() => Model.StageOrder)" TargetSelector="#StageOrder" />
+                </div>
+            </div>
+            <div class="d-flex justify-content-around m-2">
+                <TelerikFloatingLabel Text="關卡名稱" Class="w-100 text-secondary">
+                    <TelerikTextBox @bind-Value="@Model.StageName" Size="lg"></TelerikTextBox>
+                </TelerikFloatingLabel>
+            </div>
+            <div class="row">
+                <div class="col-12">
+                    <TelerikValidationMessage For="@(() => Model.StageName)" />
+                    <TelerikValidationTooltip For="@(() => Model.StageName)" TargetSelector="#StageName" />
+                </div>
+            </div>
+            <div class="d-flex justify-content-around m-2">
+                <TelerikFloatingLabel Text="簽核類型" Class="w-100 text-secondary mr-2">
+                    <TelerikDropDownList Data="@approvalTypes"
+                                         @bind-Value="@Model.ApprovalType"
+                                         Filterable="true"
+                                         Size="lg"
+                                         FillMode="solid"
+                                         Rounded="lg"
+                                         ValueField="Key"
+                                         TextField="Value"
+                                         DefaultText="請選擇">
+                    </TelerikDropDownList>
+                </TelerikFloatingLabel>
+                <TelerikFloatingLabel Text="前往關卡類型" Class="w-100 text-secondary mr-2">
+                    <TelerikDropDownList Data="@targetStageTypes"
+                                         @bind-Value="@Model.TargetStageType"
+                                         Filterable="true"
+                                         Size="lg"
+                                         FillMode="solid"
+                                         Rounded="lg"
+                                         ValueField="Value"
+                                         TextField="Text"
+                                         DefaultText="請選擇">
+                    </TelerikDropDownList>
+                </TelerikFloatingLabel>
+            </div>
+            <div class="row">
+                <div class="col-6">
+                    <TelerikValidationMessage For="@(() => Model.ApprovalType)" />
+                    <TelerikValidationTooltip For="@(() => Model.ApprovalType)" TargetSelector="#ApprovalType" />
+                </div>
+                <div class="col-6">
+                    <TelerikValidationMessage For="@(() => Model.TargetStageType)" />
+                    <TelerikValidationTooltip For="@(() => Model.TargetStageType)" TargetSelector="#TargetStageType" />
+                </div>
+            </div>
+            @if (Model.TargetStageType == "前往指定關卡")
+            {
+                <div class="d-flex justify-content-around m-2">
+                    <TelerikFloatingLabel Text="目標關卡代碼" Class="w-100 text-secondary">
+                        <TelerikNumericTextBox @bind-Value="@Model.TargetStageOrder" Size="lg"></TelerikNumericTextBox>
+                    </TelerikFloatingLabel>
+                </div>
+            }
+            <div class="d-flex justify-content-end mt-3">
+                <button class="btn btn-primary mr-2" type="submit">完成</button>
+                <button class="btn btn-light border-1 border-dark" type="button" @onclick="Cancel">回上一頁</button>
+            </div>
+        </EditForm>
+
+        
+    </CardBody>
+</TelerikCard>
+
+@code {
+    private List<KeyValuePair<string, string>> stageTypes = new List<KeyValuePair<string, string>>
+    {
+        new KeyValuePair<string, string>("陳核", "陳核"),
+        new KeyValuePair<string, string>("會辦", "會辦"),
+        new KeyValuePair<string, string>("決行", "決行"),
+    };
+
+    private List<KeyValuePair<string, string>> approvalTypes = new List<KeyValuePair<string, string>>
+    {
+        new KeyValuePair<string, string>("順簽", "順簽"),
+        new KeyValuePair<string, string>("平行簽", "平行簽"),
+    };
+
+    private List<KeyValuePair<string, string>> departmentTypes = new List<KeyValuePair<string, string>>
+    {
+        new KeyValuePair<string, string>("指定部門", "指定部門"),
+        new KeyValuePair<string, string>("組織樹層級", "組織樹層級(已申請人單位為基準)"),
+    };
+
+    private List<DropDownListModel> targetStageTypes = new List<DropDownListModel>
+    {
+        new DropDownListModel("前往下一關", "前往下一關", true),
+        new DropDownListModel("前往指定關卡", "前往指定關卡", true),
+    };
+
+    private List<DropDownListModel> requiredTargetTypes = new List<DropDownListModel>
+    {
+        new DropDownListModel("前往下一關", "前往下一關", true),
+        new DropDownListModel("前往指定關卡", "前往指定關卡", true),
+        new DropDownListModel("結束流程", "結束流程", true),
+    };
+
+    private List<FieldTemplateModel> fieldDatas = new List<FieldTemplateModel>();
+
+    private List<KeyValuePair<string, string>> employeeDatas = new List<KeyValuePair<string, string>>();
+
+    private int step = 0;
+
+    private WorkflowStageModel model = null!;
+
+    [Parameter]
+    public WorkflowStageModel Model
+    {
+        get => model;
+        set
+        {
+            if (this.model == value)
+                return;
+
+            this.model = value;
+            ModelChanged.InvokeAsync(value);
+        }
+    }
+
+    [Parameter]
+    public EventCallback<WorkflowStageModel> ModelChanged { get; set; }
+
+    [Parameter]
+    public string FormTemplateId { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    [Parameter]
+    public EventCallback<WorkflowStageModel> OnSave { get; set; }
+
+    private void Cancel()
+    {
+        OnCancel.InvokeAsync();
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        await OnSave.InvokeAsync(Model);
+    }
+}

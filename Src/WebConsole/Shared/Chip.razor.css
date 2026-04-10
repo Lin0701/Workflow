@@ -1,0 +1,134 @@
+﻿/* 基底 */
+.chip-container {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 16px;
+    padding: 2px 10px;
+    margin: 4px;
+    font-size: 14px;
+    user-select: none;
+    cursor: pointer;
+    background: var(--chip-bg,#e0e0e0);
+    color: var(--chip-fg,#000);
+    border: 1px solid var(--chip-border,transparent);
+    transition: background-color .3s,color .3s,border-color .3s;
+}
+
+    .chip-container:hover {
+        background: var(--chip-bg-hover,var(--chip-bg));
+        color: var(--chip-fg-hover,var(--chip-fg));
+        border-color: var(--chip-border-hover,var(--chip-border));
+    }
+
+.chip-text {
+    font-weight: 450;
+    letter-spacing: .02em;
+}
+
+.chip-outlined {
+    background: transparent;
+    --chip-border: currentColor;
+}
+
+.chip-tonal {
+    font-size: 16px;
+    justify-content: center;
+}
+
+/* === 語意顏色（與 Banner 完全一致）=== */
+/* primary */
+.chip--primary {
+    --chip-bg: #E7F1FF;
+    --chip-fg: #0D6EFD;
+    --chip-bg-hover: #D6E6FF;
+    --chip-fg-hover: #0B5ED7;
+    --chip-border: transparent;
+}
+
+.is-solid.chip--primary {
+    --chip-bg: #0D6EFD;
+    --chip-fg: #FFFFFF;
+    --chip-bg-hover: #0B5ED7;
+    --chip-fg-hover: #FFFFFF;
+}
+
+/* success */
+.chip--success {
+    --chip-bg: #EAF7F0;
+    --chip-fg: #2E7D32;
+    --chip-bg-hover: #D9EDDF;
+    --chip-fg-hover: #157347;
+    --chip-border: transparent;
+}
+
+.is-solid.chip--success {
+    --chip-bg: #198754;
+    --chip-fg: #FFFFFF;
+    --chip-bg-hover: #157347;
+    --chip-fg-hover: #FFFFFF;
+}
+
+/* warning */
+.chip--warning {
+    --chip-bg: #FFF7E0;
+    --chip-fg: #B07600;
+    --chip-bg-hover: #FFEEC2;
+    --chip-fg-hover: #8A6400;
+    --chip-border: transparent;
+}
+
+.is-solid.chip--warning {
+    --chip-bg: #FFC107;
+    --chip-fg: #1F1500;
+    --chip-bg-hover: #E0AC06;
+    --chip-fg-hover: #1F1500;
+}
+
+/* error */
+.chip--error {
+    --chip-bg: #FDECEE;
+    --chip-fg: #C82333;
+    --chip-bg-hover: #F8D6DA;
+    --chip-fg-hover: #A61E2B;
+    --chip-border: transparent;
+}
+
+.is-solid.chip--error {
+    --chip-bg: #DC3545;
+    --chip-fg: #FFFFFF;
+    --chip-bg-hover: #BB2D3B;
+    --chip-fg-hover: #FFFFFF;
+}
+
+/* info */
+.chip--info {
+    --chip-bg: #E9F4FF;
+    --chip-fg: #1677FF;
+    --chip-bg-hover: #D9EDFF;
+    --chip-fg-hover: #165FCC;
+    --chip-border: transparent;
+}
+
+.is-solid.chip--info {
+    --chip-bg: #1677FF;
+    --chip-fg: #FFFFFF;
+    --chip-bg-hover: #165FCC;
+    --chip-fg-hover: #FFFFFF;
+}
+
+/* neutral */
+.chip--neutral {
+    --chip-bg: #EFEFEF;
+    --chip-fg: #6B6B6B;
+    --chip-bg-hover: #E3E3E3;
+    --chip-fg-hover: #4C4C4C;
+    --chip-border: #E0E0E0;
+}
+
+.is-solid.chip--neutral {
+    --chip-bg: #6B6B6B;
+    --chip-fg: #FFFFFF;
+    --chip-bg-hover: #565656;
+    --chip-fg-hover: #FFFFFF;
+}

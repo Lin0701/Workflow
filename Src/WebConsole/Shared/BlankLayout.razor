@@ -1,0 +1,60 @@
+﻿@layout TelerikLayout
+@inject IJSRuntime js
+@inject IProcessBlock processBlock
+
+@inherits LayoutComponentBase
+@implements IDisposable
+
+<div id="wrapper">
+
+    <TelerikLoaderContainer LoaderPosition="@LoaderPosition.End" Visible="@isProcessing" Text="處理中..." Class="loader-container"></TelerikLoaderContainer>
+
+    <div id="content-wrapper" class="d-flex flex-column">
+
+        <div id="content">
+            
+            @Body
+
+        </div>
+
+    </div>
+
+</div>
+
+<Notification></Notification>
+
+@code {
+    private bool isProcessing = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await js.InvokeAsync<IJSObjectReference>("import", "./lib/sb-admin/js/sb-admin-2.min.js");
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        processBlock.OnStart += OnProcessStart;
+        processBlock.OnEnd += OnProcessEnd;
+    }
+
+    private void OnProcessStart()
+    {
+        isProcessing = true;
+        StateHasChanged();
+    }
+    
+    private void OnProcessEnd()
+    {
+        isProcessing = false;
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        processBlock.OnStart -= OnProcessStart;
+        processBlock.OnEnd -= OnProcessEnd;
+    }
+}

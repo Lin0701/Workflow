@@ -1,0 +1,326 @@
+﻿@using WebConsole.Pages.Template.FieldTemplate
+@inherits SiteComponentBase
+@inject IWorkflowQueryExecutor queryExecutor
+@inject IWorkflowClient workflowClient
+
+@if (showReviewStageWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="60%" MaxHeight="95%">
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="@ReviewStageWindowClose" />
+        </WindowActions>
+        <WindowTitle>
+            <span><i class="fas fa-tasks mr-2"></i>簽核流程</span>
+        </WindowTitle>
+        <WindowContent>
+            <ReviewSettingWindow @bind-Model="workflowStageInstances" Fields="fieldDatas"></ReviewSettingWindow>
+        </WindowContent>
+    </TelerikWindow>
+}
+
+@if (showApplyWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="40%" MaxHeight="95%">
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="@OnApplyWindowClose" />
+        </WindowActions>
+        <WindowTitle>
+            <span><i class="fas fa-edit mr-2"></i>申請建議說明</span>
+        </WindowTitle>
+        <WindowContent>
+            <TelerikFloatingLabel Text="申請建議" Class="w-100 text-secondary">
+                <TelerikTextArea @bind-Value="comment" AutoSize="true"></TelerikTextArea>
+            </TelerikFloatingLabel>
+            <div class="d-flex justify-content-end mt-3">
+                <button class="btn btn-light border-1 border-secondary mr-2" @onclick="OnApplyWindowClose"><i class="fas fa-undo-alt mr-2"></i>取消</button>
+                <button class="btn btn-primary" @onclick="Apply"><i class="fas fa-arrow-circle-right mr-2"></i>送出</button>
+            </div>
+        </WindowContent>
+    </TelerikWindow>
+}
+
+<TelerikCard>
+    <CardBody>
+        @foreach (var fieldGroup in model.FieldGroups)
+        {
+            <div class="card shadow mt-2 field-group-card">
+                <div class="card-body">
+                    <div class="d-flex">
+                        <h5 class="text-primary font-weight-bold"><i class="fas fa-folder mr-2"></i>@fieldGroup.GroupName</h5>
+                    </div>
+                    <hr />
+                    @if (fieldGroup.GroupType == 2)
+                    {
+                        <Tias_Table Model="fieldGroup" IsReview="@isReview"></Tias_Table>
+                    }
+                    else
+                    {
+                        @foreach (var group in fieldGroup.FieldTemplates.OrderBy(x => x.Sort).GroupBy(x => x.Row))
+                        {
+                            <div class="row form-group">
+                                @foreach (var item in group.OrderBy(x => x.Sort))
+                                {
+                                    <div class="col-@item.ColumnWidth">
+                                        @if (fieldGroup.GroupType == 3)
+                                        {
+                                            <FieldComponent IsReview="@isReview" Model="@item"></FieldComponent>
+                                        }
+                                        else
+                                        {
+                                            <TelerikFloatingLabel Text="@item.Label" Class="w-100 text-secondary">
+                                                <FieldComponent Model="@item" IsReview="@isReview"></FieldComponent>
+                                            </TelerikFloatingLabel>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        }
+    </CardBody>
+    <CardHeader>
+        <div class="d-flex justify-content-end">
+            <button class="btn btn-light border-1 border-secondary mr-2" @onclick="Previous"><i class="fas fa-undo-alt mr-2"></i>回上一頁</button>
+            <button class="btn btn-primary mr-2" @onclick="OnReviewWindowOpen"><i class="fas fa-share-alt mr-2"></i>檢視流程</button>
+            <button class="btn btn-primary mr-2" @onclick="Save"><i class="fas fa-save mr-2"></i>儲存表單</button>
+            <button class="btn btn-success" @onclick="OnApplyWindowOpen"><i class="fas fa-arrow-circle-right mr-2"></i>送出申請</button>
+        </div>
+    </CardHeader>
+</TelerikCard>
+
+@code {
+    private FormTemplateModel model = new FormTemplateModel();
+    private List<KeyValuePair<string, string>> fieldDatas = new List<KeyValuePair<string, string>>();
+    private List<WorkflowStageInstanceModel> workflowStageInstances = new List<WorkflowStageInstanceModel>();
+    private bool showAddStageWindow;
+    private bool showReviewStageWindow;
+    private bool showApplyWindow;
+    private string comment = null!;
+    private bool isReview = true;
+
+    [Parameter]
+    public string FormTemplateId { get; set; } = null!;
+
+    [Parameter]
+    public WorkflowBranchModel WorkflowBranch { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback OnPrevious { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnSave { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await TodoAsync(async () =>
+        {
+            await LoadData();
+            await LoadWorkflowStage();
+        }, showSucess: false);
+    }
+
+    private async Task LoadData()
+    {
+        var criteria = CriteriaFactory.Create(new
+        {
+            id = default(string)!,
+            formTemplateName = default(string)!,
+            description = default(string)!,
+            version = default(string)!,
+            status = default(int)!,
+            department = new
+            {
+                id = default(string)!,
+                departmentName = default(string)!,
+            },
+            fieldJson = default(string?),
+            workflowJson = default(string?)
+        });
+
+        criteria.AddFilter(x => x.id == FormTemplateId);
+
+        var result = await queryExecutor.RunQueryAsync(criteria, "formTemplate");
+
+        if (result.Data is not null)
+        {
+            model = result.Data.Select(x => new FormTemplateModel
+            {
+                Id = x.id,
+                FormTemplateName = x.formTemplateName,
+                Description = x.description,
+                Version = x.version,
+                Status = x.status,
+                WorkflowBranchs = string.IsNullOrEmpty(x.workflowJson) ? new List<WorkflowBranchModel>() : JsonConvert.DeserializeObject<List<WorkflowBranchModel>>(x.workflowJson) ?? new List<WorkflowBranchModel>(),
+                FieldGroups = string.IsNullOrEmpty(x.fieldJson) ? new List<FieldGroupModel>() : JsonConvert.DeserializeObject<List<FieldGroupModel>>(x.fieldJson) ?? new List<FieldGroupModel>()
+            }).First();
+
+            fieldDatas = model.FieldGroups
+                .SelectMany(x => x.FieldTemplates)
+                .Select(x => new KeyValuePair<string, string>(x.Name, x.Label))
+                .ToList();
+        }
+    }
+
+    private async Task LoadWorkflowStage()
+    {
+        var user = await GetUserAsync();
+
+        var result = await workflowClient.GetWorkflowStageDataAsync(FormTemplateId, WorkflowBranch.BranchName, user.GetId());
+
+        if (result is not null)
+        {
+            workflowStageInstances = result.Select(x => new WorkflowStageInstanceModel
+            {
+                StageName = (string)x["StageName"],
+                StageOrder = Convert.ToInt32(x["StageOrder"]),
+                StageType = (string)x["StageType"],
+                TargetStageType = (string)x["TargetStageType"],
+                TargetStageOrder = Convert.ToInt32(x["TargetStageOrder"]),
+                ApprovalType = (string)x["ApprovalType"],
+                WorkflowSubStageInstances = JsonConvert.DeserializeObject<List<WorkflowSubStageInstanceModel>>((string)x["WorkflowSubStagesJson"]) ?? new List<WorkflowSubStageInstanceModel>()
+            }).ToList();
+        }
+    }
+
+    private void ReviewStageWindowClose()
+    {
+        showReviewStageWindow = false;
+    }
+
+    private void OnReviewWindowOpen()
+    {
+        showReviewStageWindow = true;
+    }
+
+    private void OnApplyWindowOpen()
+    {
+        showApplyWindow = true;
+    }
+
+    private void OnApplyWindowClose()
+    {
+        showApplyWindow = false;
+    }
+
+    private async Task<string> Store()
+    {
+        var user = await GetUserAsync();
+
+        var formInstanceId = await workflowClient.NewFormInstanceAsync(new NewFormInstanceCommand
+        {
+            FormTemplateId = this.FormTemplateId,
+            CrUserId = user.GetId(),
+            FieldGroups = model.FieldGroups.Select(x => new FieldGroupDTO
+            {
+                GroupSort = x.GroupSort,
+                GroupName = x.GroupName,
+                GroupType = x.GroupType,
+                FieldTemplates = x.FieldTemplates.Select(y => new FieldTemplateDTO
+                {
+                    Label = y.Label,
+                    Name = y.Name,
+                    Sort = y.Sort,
+                    Row = y.Row,
+                    Value = y.Value,
+                    ColumnWidth = y.ColumnWidth,
+                    FieldWidth = y.FieldWidth,
+                    DefaultValue = y.DefaultValue,
+                    PlaceholderText = y.PlaceholderText,
+                    UploadTypes = y.UploadTypes,
+                    FieldType = new FieldTypeDTO
+                    {
+                        Id = y.FieldType.Id,
+                        ParentId = y.FieldType.ParentId,
+                        Name = y.FieldType.Name,
+                        ComponentName = y.FieldType.ComponentName,
+                        Icon = y.FieldType.Icon
+                    },
+                    FieldOptions = y.FieldOptions.Select(z => new FieldTemplateOptionDTO
+                    {
+                        Key = z.Key,
+                        Value = z.Value
+                    }).ToList(),
+                }).ToList()
+            }).ToList(),
+            WorkflowStageInstances = workflowStageInstances.Select(x => new WorkflowStageInstanceDTO
+            {
+                StageName = x.StageName,
+                StageOrder = x.StageOrder,
+                StageType = x.StageType,
+                TargetStageType = x.TargetStageType,
+                ApprovalType = x.ApprovalType,
+                TargetStageOrder = x.TargetStageOrder,
+                WorkflowSubStageInstances = x.WorkflowSubStageInstances.Select(y => new WorkflowStageSubInstanceDTO
+                {
+                    SubStageName = y.SubStageName,
+                    ReviewLevel = y.ReviewLevel,
+                    ActionNumber = y.ActionNumber,
+                    EmailNotify = y.EmailNotify,
+                    TeamPlusNotify = y.TeamPlusNotify,
+                    FieldPermissions = y.FieldPermissions.Select(z => new FieldPermissionDTO
+                    {
+                        FieldName = z.FieldName,
+                        IsReadOnly = z.IsReadOnly,
+                        IsRequired = z.IsRequired
+                    }).ToList(),
+                    Approvers = y.Approvers.Select(z => new ApproverInstanceDTO
+                    {
+                        EmployeeId = z.EmployeeId,
+                        EmployeeName = z.EmployeeName,
+                        DepartmentId = z.DepartmentId,
+                        DepartmentName = z.DepartmentName,
+                        PositionId = z.PositionId,
+                        PositionName = z.PositionName
+                    }).ToList(),
+                    ApprovalRules = y.ApprovalRules.Select(z => new ApprovalRuleDTO
+                    {
+                        FieldName = z.FieldName,
+                        LogicalOperator = z.LogicalOperator,
+                        Operator = z.Operator,
+                        Value = z.Value
+                    }).ToList()
+                }).ToList(),
+            }).ToList()
+        });
+
+        return formInstanceId.ToString();
+    }
+
+    private async Task Save()
+    {
+        await TodoAsync(async () =>
+        {
+            await Store();
+            await OnSave.InvokeAsync();
+        }, successMessage: "儲存成功， 請於草稿進行查看！");
+    }
+
+    public async Task Previous()
+    {
+        await OnPrevious.InvokeAsync();
+    }
+
+    public async Task Apply()
+    {
+        if (await js.SweetAlertConfirmAsync(title: "表單送出", message: "表單送出後將無法再進行編輯，是否要送出？", icon: "warning"))
+        {
+            await TodoAsync(async () =>
+            {
+                var formInstanceId = await Store();
+
+                var user = await GetUserAsync();
+
+                await workflowClient.ReviewFormInstanceAsync(new ApplyFormCommand
+                {
+                    FormInstanceId = formInstanceId,
+                    Comment = comment,
+                    ApproverId = user.GetId()
+                });
+
+                await OnSave.InvokeAsync();
+            }, successMessage: "表單已送出申請");
+        }
+    }
+}

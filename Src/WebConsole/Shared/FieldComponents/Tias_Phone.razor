@@ -1,0 +1,75 @@
+﻿@inherits TiasFieldComponentBase
+
+<TelerikTextBox @bind-Value="@valueProxy"
+                InputMode="tel"
+                AutoComplete="tel"
+                TabIndex="@TabIndex"
+                FillMode="outline"
+                PlaceHolder="@PlaceholderText"
+                Width="@Width"
+                Id="@Id"
+                Class="@Class">
+</TelerikTextBox>
+@if (CurrentEditContext is not null && string.IsNullOrEmpty(valueProxy))
+{
+    @foreach (var message in CurrentEditContext.GetValidationMessages(_fieldIdentifier))
+    {
+        <div class="text-danger">@message</div>
+    }
+}
+
+
+@code {
+    private bool enabled;
+    private string? valueProxy
+    {
+        get => Value;
+        set
+        {
+            if (Value == value) return;
+            Value = value;
+            _ = ValueChanged.InvokeAsync(value);
+        }
+    }
+
+    [Parameter]
+    public string? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+
+    [Parameter]
+    public string Id { get; set; } = null!;
+    [Parameter]
+    public int? TabIndex { get; set; }
+    [Parameter]
+    public string Width { get; set; } = null!;
+    [Parameter]
+    public string PlaceholderText { get; set; } = null!;
+    [Parameter]
+    public string DefaultValue { get; set; } = null!;
+    [Parameter]
+    public string Class { get; set; } = null!;
+    [Parameter]
+    public string Label { get; set; } = null!;
+    [Parameter]
+    public bool IsReview { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (IsReview)
+        {
+            if (FieldPermission is not null && FieldPermission.IsReadOnly)
+            {
+                Class += FieldPermission is null ? "" : "readonly-style";
+            }
+        }
+        else
+        {
+            Class += "readonly-style";
+        }
+    }
+
+    protected override void OnValidate()
+    { }
+}

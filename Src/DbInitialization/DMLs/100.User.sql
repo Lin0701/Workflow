@@ -1,0 +1,1 @@
+UPDATE dbo.[User] SET EmployeeId = '1' WHERE Id = 1

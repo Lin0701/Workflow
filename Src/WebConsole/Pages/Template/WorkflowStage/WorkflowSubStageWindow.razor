@@ -1,0 +1,542 @@
+﻿@using System.Numerics
+@inherits SiteComponentBase
+@inject IWorkflowQueryExecutor queryExecutor
+
+<TelerikWizard @bind-Value="step" Class="disabled-stepper w-100" OnFinish="Save">
+    <WizardSteps>
+        <WizardStep Label="基本設定">
+            <Content>
+                <TelerikCard Class="shadow">
+                    <CardBody>
+                        <div class="d-flex">
+                            <span class="fa-stack fa-lg mr-2">
+                                <i class="fas fa-circle fa-stack-2x text-secondary"></i>
+                                <i class="fas fa-user-friends fa-stack-1x fa-inverse text-white"></i>
+                            </span>
+                            <div class="d-flex flex-column">
+                                <strong>基本設定</strong>
+                                <small>設定子關卡基本資訊</small>
+                            </div>
+                        </div>
+                        <hr/>
+                        <div class="row form-group mt-4">
+                            <div class="col-6">
+                                <TelerikFloatingLabel Text="子關卡名稱" Class="w-100 text-secondary">
+                                    <TelerikTextBox @bind-Value="@Model.SubStageName" Size="lg"></TelerikTextBox>
+                                </TelerikFloatingLabel>
+                            </div>
+                            <div class="col-6">
+                                <TelerikFloatingLabel Text="簽核等級" Class="w-100 text-secondary">
+                                    <TelerikNumericTextBox @bind-Value="@Model.ReviewLevel" Size="lg"></TelerikNumericTextBox>
+                                </TelerikFloatingLabel>
+                            </div>
+                            <small class="text-secondary">子關卡依據簽核等級依序簽核</small>
+                        </div>
+                        <label><i class="fas fa-bell mr-2 text-primary"></i>簽核通知</label>
+                        <div class="m-3">
+                            <TelerikSwitch @bind-Value="@Model.EmailNotify" Size="sm" Class="mr-2"></TelerikSwitch><span class="mr-5">Email通知</span>
+                            <TelerikSwitch @bind-Value="@Model.TeamPlusNotify" Size="sm"  Class="mr-2"></TelerikSwitch><span>TeamPlus通知</span>
+                        </div>
+                    </CardBody>
+                </TelerikCard>
+            </Content>
+        </WizardStep>
+        <WizardStep Label="簽核人設定">
+            <Content>
+                <TelerikCard Class="shadow">
+                    <CardBody>
+                        <div class="d-flex">
+                            <span class="fa-stack fa-lg mr-2">
+                                <i class="fas fa-circle fa-stack-2x text-secondary"></i>
+                                <i class="fas fa-user-friends fa-stack-1x fa-inverse text-white"></i>
+                            </span>
+                            <div class="d-flex flex-column">
+                                <strong>簽核對象設定</strong>
+                                <small>設定關卡的人員</small>
+                            </div>
+                        </div>
+                        <hr />
+                        <div class="row form-group ml-2 mr-2 mt-2">
+                            <div class="col-12">
+                                <TelerikFloatingLabel Text="部門類型" Class="w-100 text-secondary">
+                                    <TelerikDropDownList Data="@departmentTypes"
+                                                            @bind-Value="@Model.Approver.DepartmentType"
+                                                            Filterable="true"
+                                                            FillMode="solid"
+                                                            Size="lg"
+                                                            Rounded="lg"
+                                                            ValueField="Key"
+                                                            TextField="Value"
+                                                            DefaultText="請選擇">
+                                    </TelerikDropDownList>
+                                </TelerikFloatingLabel>
+                            </div>
+                        </div>
+                        @if (Model.Approver.DepartmentType == "指定部門")
+                        {
+                            <div class="row form-group ml-2 mr-2 mt-2">
+                                <div class="col-12">
+                                    <TelerikFloatingLabel Text="指定部門" Class="w-100 text-secondary">
+                                        <DepartmentSelector @bind-Value="Model.Approver.DepartmentId" Size="lg" DefaultText="請選擇" Filterable="true" OnChange="e => GetEmployees(e.Key)"></DepartmentSelector>
+                                    </TelerikFloatingLabel>
+                                </div>
+                            </div>
+                            <div class="row form-group ml-2 mr-2">
+                                <div class="col-4">
+                                    <TelerikFloatingLabel Text="職位" Class="w-100 text-secondary">
+                                        <PositionMutiSelector @bind-Value="Model.Approver.PositionIds" Filterable=true Size="lg"></PositionMutiSelector>
+                                    </TelerikFloatingLabel>
+                                </div>
+                                <div class="col-4">
+                                    <TelerikFloatingLabel Text="角色" Class="w-100 text-secondary">
+                                        <RoleTypeMutiSelector @bind-Value="Model.Approver.RoleIds" Size="lg"></RoleTypeMutiSelector>
+                                    </TelerikFloatingLabel>
+                                </div>
+                                <div class="col-4">
+                                    <TelerikFloatingLabel Text="員工" Class="w-100 text-secondary">
+                                        <TelerikMultiSelect Data="@employeeDatas"
+                                                            @bind-Value="@Model.Approver.EmployeeIds"
+                                                            ValueField="Key"
+                                                            TextField="Value"
+                                                            Placeholder="請選擇..."
+                                                            Size="lg"
+                                                            FillMode="solid"
+                                                            Filterable="true">
+                                        </TelerikMultiSelect>
+                                    </TelerikFloatingLabel>
+                                </div>
+                            </div>
+                        }
+                        @if (Model.Approver.DepartmentType == "組織樹層級")
+                        {
+                            <div class="row form-group ml-2 mr-2 mt-2">
+                                <div class="col-12">
+                                    <TelerikFloatingLabel Text="組織樹層級" Class="w-100 text-secondary">
+                                        <TelerikNumericTextBox @bind-Value="Model.Approver.TreeLevel"></TelerikNumericTextBox>
+                                    </TelerikFloatingLabel>
+                                    <small class="text-secondary">申請人當前單位為0，上層單位為1，依序往上</small>
+                                </div>
+                            </div>
+                            <div class="row form-group ml-2 mr-2">
+                                <div class="col-6">
+                                    <TelerikFloatingLabel Text="職位" Class="w-100 text-secondary">
+                                        <PositionMutiSelector @bind-Value="Model.Approver.PositionIds" Size="lg"></PositionMutiSelector>
+                                    </TelerikFloatingLabel>
+                                </div>
+                                <div class="col-6">
+                                    <TelerikFloatingLabel Text="角色" Class="w-100 text-secondary">
+                                        <RoleTypeMutiSelector @bind-Value="Model.Approver.RoleIds" Size="lg"></RoleTypeMutiSelector>
+                                    </TelerikFloatingLabel>
+                                </div>
+                            </div>
+                        }
+                    </CardBody>
+                </TelerikCard>
+            </Content>
+        </WizardStep>
+        <WizardStep Label="條件設定">
+            <Content>
+                <TelerikCard Class="shadow">
+                    <CardBody>
+                        <div class="d-flex">
+                            <span class="fa-stack fa-lg mr-2">
+                                <i class="fas fa-circle fa-stack-2x text-secondary"></i>
+                                <i class="fas fa-cog fa-stack-1x fa-inverse text-white"></i>
+                            </span>
+                            <div class="d-flex flex-column">
+                                <strong>條件設定</strong>
+                                <small>設定關卡簽核條件</small>
+                            </div>
+                        </div>
+                        <hr />
+                        <Banner Theme="warning" FullWidth="true">
+                            使用簡單固定流程，不需要新增條件判斷
+                        </Banner>
+                        <div class="d-flex justify-content-end mt-2">
+                            <button class="btn btn-sm rounded-3 btn-primary" @onclick="OnNewApprovalRule"><i class="fas fa-plus mr-2"></i>新增條件</button>
+                        </div>
+                        @{
+                            var i = 1;
+                            foreach (var item in Model.ApprovalRules)
+                            {
+                                <div class="rounded-lg border border-1 border-dark mt-2">
+                                    <div class="d-flex justify-content-between m-2">
+                                        <Chip Title="@($"條件{i}")"></Chip>
+                                        <button class="btn btn-outline-danger btn-sm" @onclick="e => OnDeleteApprovalRule(item)"><i class="fas fa-trash"></i>刪除</button>
+                                    </div>
+                                    <div class="d-flex m-2">
+                                        <TelerikFloatingLabel Text="表單欄位" Class="w-100 text-secondary">
+                                            <TelerikDropDownList Data="@fieldDatas"
+                                                                 @bind-Value="@item.FieldName"
+                                                                 Filterable="true"
+                                                                 FillMode="solid"
+                                                                 Size="lg"
+                                                                 Rounded="lg"
+                                                                 ValueField="Name"
+                                                                 TextField="Label"
+                                                                 DefaultText="請選擇">
+                                            </TelerikDropDownList>
+                                        </TelerikFloatingLabel>
+                                    </div>
+                                    <div class="d-flex justify-content-around m-2">
+                                        <TelerikFloatingLabel Text="運算邏輯" Class="w-100 text-secondary mr-2">
+                                            <TelerikDropDownList Data="@logicalOperatorTypes"
+                                                                 @bind-Value="@item.LogicalOperator"
+                                                                 Filterable="true"
+                                                                 FillMode="solid"
+                                                                 Size="lg"
+                                                                 Rounded="lg"
+                                                                 ValueField="Key"
+                                                                 TextField="Value"
+                                                                 DefaultText="請選擇">
+                                            </TelerikDropDownList>
+                                        </TelerikFloatingLabel>
+                                        <TelerikFloatingLabel Text="運算子" Class="w-100 text-secondary mr-2">
+                                            <TelerikDropDownList Data="@operatorTypes"
+                                                                 @bind-Value="@item.Operator"
+                                                                 Filterable="true"
+                                                                 FillMode="solid"
+                                                                 Size="lg"
+                                                                 Rounded="lg"
+                                                                 ValueField="Key"
+                                                                 TextField="Value"
+                                                                 DefaultText="請選擇">
+                                            </TelerikDropDownList>
+                                        </TelerikFloatingLabel>
+                                        <TelerikFloatingLabel Text="值" Class="w-100 text-secondary">
+                                            <TelerikTextBox @bind-Value="item.Value"></TelerikTextBox>
+                                        </TelerikFloatingLabel>
+                                    </div>
+                                </div>
+
+                                i++;
+                            }
+                        }
+                        
+                        
+                    </CardBody>
+                </TelerikCard>
+            </Content>
+        </WizardStep>
+        <WizardStep Label="關卡按鈕">
+            <Content>
+                <TelerikCard Class="shadow">
+                    <CardBody>
+                        <div class="d-flex">
+                            <span class="fa-stack fa-lg mr-2">
+                                <i class="fas fa-circle fa-stack-2x text-secondary"></i>
+                                <i class="fas fa-hand-point-up fa-stack-1x fa-inverse text-white"></i>
+                            </span>
+                            <div class="d-flex flex-column">
+                                <strong>關卡按鈕設定</strong>
+                                <small>配置此關卡可使用的操作按鈕</small>
+                            </div>
+                        </div>
+                        <hr />
+                        <div class="d-flex justify-content-around m-2">
+                            @{
+                                foreach (var actionType in ActionTypeExtensions.ListAll())
+                                {
+                                    <div class="d-flex align-items-center m-2 border border-1 border-dark rounded w-100 action-button @((Model.ActionNumber & (int)actionType.Value) != 0 ? "selected" : "")" @onclick="e => OnActionCount((int)actionType.Value)">
+                                        <span class="fa-stack fa-lg mr-2">
+                                            <i class="fas fa-circle fa-stack-2x text-@actionType.Color"></i>
+                                            <i class="@actionType.Icon fa-stack-1x fa-inverse"></i>
+                                        </span>
+                                        <div class="d-flex flex-column">
+                                            <strong>@actionType.Title</strong>
+                                            <small>@actionType.Description</small>
+                                        </div>
+                                    </div>
+                                }
+                            }
+                        </div>
+                        <div class="mt-2 d-flex align-items-end ml-2">
+                            <i class="fas fa-check-circle mr-2 text-success"></i>
+                            <strong>已選擇</strong>
+                        </div>
+                        <div class="d-flex m-2">
+                            @foreach (var actionType in ActionTypeExtensions.GetDatas(Model.ActionNumber))
+                            {
+                                <Chip Title="@actionType.Title" Color="@actionType.Color" Icon="@actionType.Icon" Solid="true"></Chip>
+                            }
+                        </div>
+                        <div class="d-flex">
+                            <small class="text-secondary ml-2">共選擇了@(BitOperations.PopCount((uint)Model.ActionNumber))個操作按鈕</small>
+                        </div>
+                    </CardBody>
+                </TelerikCard>
+            </Content>
+        </WizardStep>
+        <WizardStep Label="欄位權限">
+            <Content>
+                <TelerikCard Class="shadow">
+                    <CardBody>
+                        <div class="d-flex">
+                            <span class="fa-stack fa-lg mr-2">
+                                <i class="fas fa-circle fa-stack-2x text-secondary"></i>
+                                <i class="fas fa-shield-alt fa-stack-1x fa-inverse text-white"></i>
+                            </span>
+                            <div class="d-flex flex-column">
+                                <strong>欄位權限設定</strong>
+                                <small>配置此關卡中表單欄位的編輯權限</small>
+                            </div>
+                        </div>
+                        <hr />
+                        <div class="border border-1 border-dark rounded m-2 shadow">
+                            @foreach (var item in Model.FieldPermissions)
+                            {
+                                <div class="d-flex justify-content-between align-items-center m-2">
+                                    <div class="d-flex align-items-center">
+                                        <span class="fa-stack fa-lg mr-2">
+                                            <i class="fas fa-circle fa-stack-2x text-secondary"></i>
+                                            <i class="fas fa-puzzle-piece fa-stack-1x fa-inverse text-white"></i>
+                                        </span>
+                                        <strong>@fieldDatas.First(x => x.Name == item.FieldName).Label</strong>
+                                    </div>
+                                    <div class="d-flex align-items-center">
+                                        @{
+                                            bool readOnly, canEdit;
+
+                                            if (item.IsReadOnly)
+                                            {
+                                                readOnly = true;
+                                                canEdit = false;
+                                            }
+                                            else
+                                            {
+                                                readOnly = false;
+                                                canEdit = true;
+                                            }
+                                            <div class="mr-2 border-right border-1 border-secondary pr-2">
+                                                 <TelerikButtonGroup SelectionMode="@ButtonGroupSelectionMode.Single" Width="200px" Class="d-flex align-items-center">
+                                                    <ButtonGroupToggleButton @bind-Selected="@readOnly" Class="@(readOnly ? "bg-warning border-0" : "")" OnClick="e => OnFeildPermission(item, true)">
+                                                        <span><i class="fas fa-eye mr-2"></i>唯讀</span>
+                                                    </ButtonGroupToggleButton>
+                                                    <ButtonGroupToggleButton @bind-Selected="@canEdit" Class="@(canEdit ? "bg-success border-0" : "")" OnClick="e => OnFeildPermission(item, false)">
+                                                        <span><i class="fas fa-edit mr-2"></i>編輯</span>
+                                                    </ButtonGroupToggleButton>
+                                                </TelerikButtonGroup>
+                                            </div>
+                                            <span>必填</span>
+                                            <TelerikSwitch @bind-Value="item.IsRequired" Size="sm"></TelerikSwitch>
+                                        }
+                                    </div>
+                                </div>
+                                <hr/>
+                            }
+                        </div>
+                    </CardBody>
+                </TelerikCard>
+            </Content>
+        </WizardStep>
+    </WizardSteps>
+</TelerikWizard>
+
+@code {
+    private List<KeyValuePair<string, string>> departmentTypes = new List<KeyValuePair<string, string>>
+    {
+        new KeyValuePair<string, string>("指定部門", "指定部門"),
+        new KeyValuePair<string, string>("組織樹層級", "組織樹層級(已申請人單位為基準)"),
+    };
+
+    private List<KeyValuePair<string, string>> logicalOperatorTypes = new List<KeyValuePair<string, string>>
+    {
+        new KeyValuePair<string, string>("AND", "且(AND)"),
+        new KeyValuePair<string, string>("OR", "或(OR)"),
+    };
+
+    private List<KeyValuePair<string, string>> operatorTypes = new List<KeyValuePair<string, string>>
+    {
+        new KeyValuePair<string, string>("等於", "等於"),
+        new KeyValuePair<string, string>("不等於", "不等於"),
+        new KeyValuePair<string, string>("大於", "大於"),
+        new KeyValuePair<string, string>("小於", "小於"),
+        new KeyValuePair<string, string>("大於等於", "大於等於"),
+        new KeyValuePair<string, string>("小於等於", "小於等於"),
+        new KeyValuePair<string, string>("包含", "包含"),
+        new KeyValuePair<string, string>("不包含", "不包含"),
+    };
+
+    private List<FieldTemplateModel> fieldDatas = new List<FieldTemplateModel>();
+
+    private List<KeyValuePair<string, string>> employeeDatas = new List<KeyValuePair<string, string>>();
+
+    private int step = 0;
+
+    private WorkflowSubStageModel model = null!;
+
+    [Parameter]
+    public WorkflowSubStageModel Model
+    {
+        get => model;
+        set
+        {
+            if (this.model == value)
+                return;
+
+            this.model = value;
+            ModelChanged.InvokeAsync(value);
+        }
+    }
+
+    [Parameter]
+    public EventCallback<WorkflowSubStageModel> ModelChanged { get; set; }
+
+    [Parameter]
+    public string FormTemplateId { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback<WorkflowSubStageModel> OnSave { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+        await GetEmployees(Model.Approver.DepartmentId);
+
+        var nameSet = new HashSet<string>(fieldDatas.Select(x => x.Name).Where(x => !string.IsNullOrEmpty(x)), StringComparer.Ordinal);
+        var existing = new HashSet<string>(Model.FieldPermissions.Select(p => p.FieldName).Where(n => !string.IsNullOrWhiteSpace(n)), StringComparer.Ordinal);
+
+        Model.FieldPermissions.RemoveAll(x => x.FieldName == null || !nameSet.Contains(x.FieldName));
+
+        foreach (var item in fieldDatas)
+        {
+            if (existing.Add(item.Name))
+            {
+                Model.FieldPermissions.Add(new FieldPermissionModel {
+                    FieldName = item.Name,
+                    IsReadOnly = true
+                });
+            }
+        }
+    }
+
+    private async Task LoadData()
+    {
+        await TodoAsync(async () =>
+        {
+            var criteria = CriteriaFactory.Create(new
+            {
+                id = default(string)!,
+                fieldJson = default(string?)
+            });
+
+            criteria.AddFilter(x => x.id == FormTemplateId);
+
+            var result = await queryExecutor.RunQueryAsync(criteria, "formTemplate");
+
+            if (result.Data is not null)
+            {
+                var item = result.Data.First();
+
+                var fieldGroups = string.IsNullOrEmpty(item.fieldJson) ? new List<FieldGroupModel>() : JsonConvert.DeserializeObject<List<FieldGroupModel>>(item.fieldJson);
+
+                if (fieldGroups is not null)
+                {
+                    foreach (var group in fieldGroups.OrderBy(x => x.GroupSort))
+                    {
+                        if (group.FieldTemplates == null) continue;
+
+                        foreach (var template in group.FieldTemplates)
+                        {
+                            fieldDatas.Add(template);
+                        }
+                    }
+                }
+            }
+
+        }, showSucess: false);
+    }
+
+    private async Task GetEmployees(string departmentId)
+    {
+        if (string.IsNullOrEmpty(departmentId))
+        {
+            employeeDatas = new List<KeyValuePair<string, string>>();
+        }
+        else
+        {
+            await TodoAsync(async () =>
+            {
+                var criteria = CriteriaFactory.Create(new
+                {
+                    statusId = default(int),
+                    active = default(int),
+                    department = new
+                    {
+                        id = default(string)!,
+                    },
+                    employee = new
+                    {
+                        id = default(string)!,
+                        cname = default(string)!,
+                        cardCode = default(string)!,
+                        roleTypes = new[]
+                        {
+                            new
+                            {
+                                roleName = default(string)!,
+                            }
+                        }
+                    },
+                    employeePosition = new
+                    {
+                        positionName = default(string)!,
+                    }
+                });
+
+                criteria.AddFilter(x => x.department.id == departmentId);
+                criteria.AddFilter(x => x.statusId == 2);
+                criteria.AddFilter(x => x.active == 1);
+
+                var result = await queryExecutor.RunQueryAsync(criteria, "employeeCompanys");
+
+                if (result.Data is not null)
+                {
+                    employeeDatas = result.Data.Select(x => new KeyValuePair<string, string>(x.employee.id, x.employee.cname)).ToList();
+                }
+
+                await Task.Delay(400);
+            }, showSucess: false);
+        }
+    }
+
+    
+
+    private void OnActionCount(int number)
+    {
+        if ((Model.ActionNumber & number) != 0)
+        {
+            Model.ActionNumber -= number;
+        }
+        else
+        {
+            Model.ActionNumber += number;
+        }
+    }
+
+    private void OnFeildPermission(FieldPermissionModel item, bool isReadOnly)
+    {
+        item.IsReadOnly = isReadOnly;
+    }
+
+    private void OnNewApprovalRule()
+    {
+        Model.ApprovalRules.Add(new ApprovalRuleModel());
+    }
+
+    private async Task OnDeleteApprovalRule(ApprovalRuleModel item)
+    {
+        if (await js.SweetAlertConfirmAsync(title: "刪除規則", message: "是否要刪除規則？", icon: "warning"))
+        {
+            Model.ApprovalRules.Remove(item);
+        }
+    }
+
+    private async Task Save()
+    {
+        await OnSave.InvokeAsync(Model);
+    }
+}

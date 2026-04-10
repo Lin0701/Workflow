@@ -1,0 +1,43 @@
+﻿<div>
+    <a href="@Name" target="_blank" class="@Class">@Label</a>
+</div>
+
+@code {
+    private string? valueProxy
+    {
+        get => Value;
+        set
+        {
+            if (Value == value) return;
+            Value = value;
+            _ = ValueChanged.InvokeAsync(value);
+        }
+    }
+
+    [Parameter]
+    public string? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+
+    [Parameter]
+    public string Id { get; set; } = null!;
+    [Parameter]
+    public int? TabIndex { get; set; }
+    [Parameter]
+    public string Width { get; set; } = null!;
+    [Parameter]
+    public bool IsReview { get; set; }
+    [Parameter]
+    public string PlaceholderText { get; set; } = null!;
+    [Parameter]
+    public string DefaultValue { get; set; } = null!;
+    [Parameter]
+    public string Label { get; set; } = null!;
+    [Parameter]
+    public string Name { get; set; } = null!;
+    [Parameter]
+    public string Class { get; set; } = null!;
+    [Parameter]
+    public FieldPermissionModel FieldPermission { get; set; } = new FieldPermissionModel();
+}

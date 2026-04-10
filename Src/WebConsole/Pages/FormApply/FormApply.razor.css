@@ -1,0 +1,25 @@
+﻿.form-card {
+    background: #fff;
+    border: 1px solid rgba(0,0,0,.1);
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.08);
+    transition: transform .18s cubic-bezier(.22,.61,.36,1), box-shadow .18s ease, border-color .18s ease, background-color .18s ease;
+    will-change: transform, box-shadow;
+}
+
+    .form-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 6px 16px rgba(0,0,0,.14), 0 2px 4px rgba(0,0,0,.08);
+    }
+
+    .form-card:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(59,130,246,.3), 0 6px 16px rgba(0,0,0,.14), 0 2px 4px rgba(0,0,0,.08);
+        border-color: #3b82f6;
+        transform: translateY(-2px);
+    }
+
+    .form-card:active {
+        transform: translateY(-1px) scale(.997);
+        box-shadow: 0 4px 12px rgba(0,0,0,.12), 0 1px 3px rgba(0,0,0,.08);
+    }

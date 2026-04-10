@@ -1,0 +1,111 @@
+﻿@inherits SiteComponentBase
+@inject IWorkflowQueryExecutor queryExecutor
+
+<DynamicComponent Type="@type" Parameters="@GetParameters()" />
+
+@code {
+    private Type type = null!;
+
+    private FieldTemplateModel model
+    {
+        get => Model;
+        set
+        {
+            if (Model == value) return;
+            Model = value;
+            _ = ModelChanged.InvokeAsync(value);
+        }
+    }
+
+    [Parameter]
+    public FieldTemplateModel Model { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback<FieldTemplateModel> ModelChanged { get; set; }
+
+    [Parameter]
+    public bool IsReview { get; set; }
+
+    private static readonly Dictionary<string, Type> ComponentMap =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Tias_Textbox"] = typeof(Tias_Textbox),
+            ["Tias_Textarea"] = typeof(Tias_Textarea),
+            ["Tias_Email"] = typeof(Tias_Email),
+            ["Tias_Link"] = typeof(Tias_Link),
+            ["Tias_Password"] = typeof(Tias_Password),
+            ["Tias_Phone"] = typeof(Tias_Phone),
+            ["Tias_Number"] = typeof(Tias_Number),
+            ["Tias_Decimal"] = typeof(Tias_Decimal),
+            ["Tias_Selector"] = typeof(Tias_Selector),
+            ["Tias_MutiSelector"] = typeof(Tias_MutiSelector),
+            ["Tias_Date"] = typeof(Tias_Date),
+            ["Tias_Time"] = typeof(Tias_Time),
+            ["Tias_DateTime"] = typeof(Tias_DateTime),
+            ["Tias_Radiobox"] = typeof(Tias_Radiobox),
+            ["Tias_Checkbox"] = typeof(Tias_Checkbox),
+            ["Tias_FileUpload"] = typeof(Tias_FileUpload),
+            ["Tias_DateTextbox"] = typeof(Tias_DateTextbox),
+            ["Tias_Switch"] = typeof(Tias_Switch),
+        };
+
+    protected override void OnParametersSet()
+    {
+        // 確保 Model 已經有值，再決定 type
+        if (model?.FieldType?.ComponentName is not null &&
+            ComponentMap.TryGetValue(model.FieldType.ComponentName, out var t))
+        {
+            type = t;
+        }
+        else
+        {
+            // 可視需求放預設元件或丟例外
+            // type = typeof(Tias_Textbox);
+        }
+    }
+
+    private async Task OnValueChanged(string newValue)
+    {
+        model.Value = newValue;
+        await ModelChanged.InvokeAsync(model);   // 🔥 正確通知外層（FieldGroupGrid）
+    }
+
+    private Dictionary<string, object> GetParameters()
+    {
+        var parameter = new Dictionary<string, object>
+        {
+            ["Label"] = model.Label,
+            ["Name"] = model.Name,
+            ["IsReview"] = IsReview,
+            ["Value"] = model.Value,
+            ["ValueChanged"] = EventCallback.Factory.Create<string>(this, OnValueChanged)
+        };
+
+        if (model.FieldWidth.HasValue)
+        {
+            parameter["Width"] = $"{model.FieldWidth.Value}px";
+        }
+
+        if (!string.IsNullOrEmpty(model.DefaultValue))
+        {
+            parameter["DefaultValue"] = model.DefaultValue;
+        }
+
+        if (!string.IsNullOrEmpty(model.PlaceholderText))
+        {
+            parameter["PlaceholderText"] = model.PlaceholderText;
+        }
+
+        if (model.FieldOptions?.Any() == true)
+        {
+            parameter["Options"] = model.FieldOptions;
+        }
+
+        if (model.UploadTypes.Any())
+        {
+            parameter["UploadTypes"] = model.UploadTypes;
+        }
+
+        return parameter;
+    }
+}

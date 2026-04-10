@@ -1,0 +1,96 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+  
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  
+  <ItemGroup>
+    <None Remove="Reports\PageReport1.rdlx" />
+    <None Remove="Reports\ReportNotFound.rdlx" />
+  </ItemGroup>
+  
+  <ItemGroup>
+    <_WebToolingArtifacts Remove="Properties\PublishProfiles\TIASDemoPub.pubxml" />
+    <_WebToolingArtifacts Remove="Properties\PublishProfiles\TIASNWEB1.pubxml" />
+    <_WebToolingArtifacts Remove="Properties\PublishProfiles\TIASNWEB1Pub.pubxml" />
+    <_WebToolingArtifacts Remove="Properties\PublishProfiles\TIASNWEB2.pubxml" />
+    <_WebToolingArtifacts Remove="Properties\PublishProfiles\TIASNWEB2Pub.pubxml" />
+  </ItemGroup>
+  
+  <ItemGroup>
+    <EmbeddedResource Include="Reports\Layouts\TS-F-11-4.2_backup.rdlx">
+      <SubType>Component</SubType>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Reports\Layouts\TS-F-11-4.2.rdlx">
+      <SubType>Component</SubType>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Reports\Layouts\TS-F-19-3.1.rdlx">
+      <SubType>Component</SubType>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Reports\Layouts\TS-F-19-3.0.rdlx">
+      <SubType>Component</SubType>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Reports\Layouts\TS-F-18-4.1.rdlx">
+      <SubType>Component</SubType>
+    </EmbeddedResource>
+  </ItemGroup>
+  
+  <ItemGroup>
+    <PackageReference Include="BlazorPro.BlazorSize" Version="6.1.2" />
+    <PackageReference Include="GrapeCity.ActiveReports" Version="16.1.2" />
+    <PackageReference Include="GrapeCity.ActiveReports.Aspnetcore.Viewer" Version="16.1.2" />
+    <PackageReference Include="GrapeCity.ActiveReports.Blazor.Viewer" Version="16.1.2" />
+    <PackageReference Include="GrapeCity.ActiveReports.Chart" Version="16.1.1" />
+    <PackageReference Include="GrapeCity.ActiveReports.Core.DataProviders" Version="2.1.0" />
+    <PackageReference Include="GrapeCity.ActiveReports.Core.Rdl" Version="3.2.1" />
+    <PackageReference Include="GrapeCity.ActiveReports.Core.Rendering" Version="3.2.1" />
+    <PackageReference Include="GrapeCity.ActiveReports.Design.Win" Version="16.1.2" />
+    <PackageReference Include="GrapeCity.ActiveReports.Document" Version="16.1.2" />
+    <PackageReference Include="GrapeCity.ActiveReports.Export.Image" Version="16.1.2" />
+    <PackageReference Include="GrapeCity.ActiveReports.Viewer.Win" Version="16.1.2" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="6.0.5" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
+    <PackageReference Include="NPOI" Version="2.7.0" />
+    <PackageReference Include="Scrutor" Version="4.2.0" />
+    <PackageReference Include="Serilog.AspNetCore" Version="5.0.0" />
+    <PackageReference Include="System.Linq.Dynamic.Core" Version="1.6.0.2" />
+    <PackageReference Include="Telerik.UI.for.Blazor" Version="3.6.0" />
+  </ItemGroup>
+  
+  <ItemGroup>
+    <Reference Include="Aspose.Hook.Net6">
+      <HintPath>..\..\SharedBinaries\Aspose.Hook.Net6.dll</HintPath>
+    </Reference>
+    <Reference Include="GraphQL.EntityFramework.Client">
+      <HintPath>..\..\SharedBinaries\GraphQL.EntityFramework.Client.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  
+  <ItemGroup>
+    <Folder Include="log\" />
+    <Folder Include="wwwroot\lib\sweetalert2\" />
+  </ItemGroup>
+  
+  <ItemGroup>
+    <None Update="Properties\PublishProfiles\TIASDemo - 複製.pubxml">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      <CopyToPublishDirectory>Never</CopyToPublishDirectory>
+    </None>
+    <None Update="Properties\PublishProfiles\TIASNWEB1 - 複製.pubxml">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      <CopyToPublishDirectory>Never</CopyToPublishDirectory>
+    </None>
+    <None Update="Properties\PublishProfiles\TIASNWEB2 - 複製.pubxml">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      <CopyToPublishDirectory>Never</CopyToPublishDirectory>
+    </None>
+  </ItemGroup>
+  
+  <ProjectExtensions><VisualStudio><UserProperties appsettings_1json__JsonSchema="" /></VisualStudio></ProjectExtensions>
+
+</Project>

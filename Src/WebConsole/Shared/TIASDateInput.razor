@@ -1,0 +1,271 @@
+﻿@using System.Globalization;
+@typeparam TValue
+
+<TelerikTextBox 
+    Value="@ValueAsString" 
+    OnChange="@OnInputChange" 
+    TabIndex="@TabIndex"
+    Width="@Width"
+    Id="@Id"
+    Size="@Size"
+    Class="@Class"
+    Enabled="@Enabled"
+    MaxLength="@maxLength"
+    Placeholder="@placeholder"
+>
+</TelerikTextBox>
+
+@code
+{
+    private string placeholder = null!;
+    private int maxLength;
+
+    private Type? _nullableUnderlyingType;
+
+    private TValue _value = default!;
+    [Parameter]
+    public TValue Value
+    {
+        get
+        {
+            return this._value;
+        }
+        set
+        {
+            var hasChanged = !EqualityComparer<TValue>.Default.Equals(value, this._value);
+            if (hasChanged)
+            {
+                this._value = value;
+                ValueChanged.InvokeAsync(value);
+            }
+        }
+    }
+
+    [Parameter]
+    public EventCallback<TValue> ValueChanged { get; set; }
+
+
+    private DateInputFormat _format = DateInputFormat.Date;
+    [Parameter]
+    public DateInputFormat Format 
+    { 
+        get
+        {
+            return this._format;
+        }
+        set
+        {            
+            if (this._format != value)
+            {
+                this._format = value;
+                SetPlaceholder();
+            }
+        }
+    }
+
+    [Parameter]
+    public CultureInfo CultureInfo { get; set; } = CultureInfo.CurrentCulture;
+
+    protected string ValueAsString
+    {
+        get => FormatValueAsString(this.Value);
+        set
+        {
+            if (this._nullableUnderlyingType != null && string.IsNullOrEmpty(value))
+            {
+                this.Value = default!;
+            }
+
+            this.Value = ParseValueFromString(value);
+        }
+    }
+
+    [Parameter]
+    public string Id { get; set; } = null!;
+
+    [Parameter]
+    public int? TabIndex { get; set; }
+
+    [Parameter]
+    public string Width { get; set; } = null!;
+
+    [Parameter]
+    public string Size { get; set; } = "md";
+
+    [Parameter]
+    public bool Enabled { get; set; } = true;
+
+    [Parameter]
+    public string Class { get; set; } = null!;
+
+    [Parameter]
+    public DateTime Min { get; set; } = DateTime.MinValue;
+
+    [Parameter]
+    public DateTime Max { get; set; } = DateTime.MaxValue;
+
+    protected override void OnInitialized()
+    {
+        this._nullableUnderlyingType = Nullable.GetUnderlyingType(typeof(TValue));
+        SetPlaceholder();
+        SetMaxLength();
+
+        base.OnInitialized();
+    }
+
+    private void OnInputChange(object input)
+    {
+        this.ValueAsString = (string)input;
+    }
+
+    private string FormatValueAsString(TValue value)
+    {
+        var result = "";
+        if (value != null)
+        {
+            switch (Format)
+            {
+                case DateInputFormat.Date:
+                    result = $"{value:yyyyMMdd}";
+                    break;
+                case DateInputFormat.DateTime:
+                    result = $"{value:yyyyMMddHHmm}";
+                    break;
+                case DateInputFormat.DateTimeWithSecond:
+                    result = $"{value:yyyyMMddHHmmss}";
+                    break;
+                case DateInputFormat.Time:
+                    result = $"{value:HHmm}";
+                    break;
+                case DateInputFormat.TimeWithSecond:
+                    result = $"{value:HHmmss}";
+                    break;
+                case DateInputFormat.YearMonth:
+                    result = $"{value:yyyyMM}";
+                    break;
+                case DateInputFormat.Year:
+                    result = $"{value:yyyy}";
+                    break;
+            }
+        }
+
+        return result;
+    }
+
+    private TValue ParseValueFromString(string value)
+    {
+        var defaultDateTime = DateTime.Today;
+        var formatString = "";
+
+        switch(Format)
+        {
+            case DateInputFormat.Date:
+                if (value.Length == 8)
+                    formatString = $"{value.Substring(0, 4)}-{value.Substring(4, 2)}-{value.Substring(6, 2)} {defaultDateTime.ToString("HH:mm:ss")}";
+                break;
+            case DateInputFormat.DateTime:
+                if (value.Length == 12)
+                    formatString = $"{value.Substring(0, 4)}-{value.Substring(4, 2)}-{value.Substring(6, 2)} {value.Substring(8, 2)}:{value.Substring(10, 2)}:{defaultDateTime.ToString("ss")}";
+                break;
+            case DateInputFormat.DateTimeWithSecond:
+                if (value.Length == 14)
+                    formatString = $"{value.Substring(0, 4)}-{value.Substring(4, 2)}-{value.Substring(6, 2)} {value.Substring(8, 2)}:{value.Substring(10, 2)}:{value.Substring(12, 2)}";
+                break;
+            case DateInputFormat.Time:
+                if (value.Length == 4)
+                    formatString = $"{defaultDateTime.ToString("yyyy-MM-dd")} {value.Substring(0, 2)}:{value.Substring(2, 2)}:{defaultDateTime.ToString("ss")}";
+                break;
+            case DateInputFormat.TimeWithSecond:                
+                if (value.Length == 6)
+                    formatString = $"{defaultDateTime.ToString("yyyy-MM-dd")} {value.Substring(0, 2)}:{value.Substring(2, 2)}:{value.Substring(4, 2)}";
+                break;
+            case DateInputFormat.YearMonth:
+                if (value.Length == 6)
+                    formatString = $"{value.Substring(0, 4)}-{value.Substring(4, 2)}-{defaultDateTime.ToString("dd HH:mm:ss")}";
+                break;
+            case DateInputFormat.Year:
+                if (value.Length == 4)
+                    formatString = $"{value.Substring(0, 4)}-{defaultDateTime.ToString("MM-dd HH:mm:ss")}";
+                break;
+        }
+
+        var parsedDateTime = default(DateTime);
+        var success = DateTime.TryParse(formatString, out parsedDateTime);
+        if (success)
+        {
+            if (parsedDateTime < this.Min)
+            {
+                parsedDateTime = this.Min;
+            }
+
+            if (parsedDateTime > this.Max)
+            {
+                parsedDateTime = this.Max;
+            }
+
+            TValue parsedValue = default!;
+            BindConverter.TryConvertTo(parsedDateTime.ToString("yyyy-MM-dd HH:mm:ss"), CultureInfo, out parsedValue!);
+            return parsedValue;
+        }
+        else
+        {
+            return this.Value;
+        }
+    }
+
+    private void SetPlaceholder()
+    {
+        switch (Format)
+        {
+            case DateInputFormat.Date:
+                placeholder = "YYYYMMDD";
+                break;
+            case DateInputFormat.DateTime:
+                placeholder = "YYYYMMDDHHMM";
+                break;
+            case DateInputFormat.DateTimeWithSecond:
+                placeholder = "YYYYMMDDHHMMSS";
+                break;
+            case DateInputFormat.Time:
+                placeholder = "HHMM";
+                break;
+            case DateInputFormat.TimeWithSecond:
+                placeholder = "HHMMSS";
+                break;
+            case DateInputFormat.YearMonth:
+                placeholder = "YYYYMM";
+                break;
+            case DateInputFormat.Year:
+                placeholder = "YYYY";
+                break;
+        }
+    }
+
+    private void SetMaxLength()
+    {
+        switch (Format)
+        {
+            case DateInputFormat.Date:
+                maxLength = 8;
+                break;
+            case DateInputFormat.DateTime:
+                maxLength = 12;
+                break;
+            case DateInputFormat.DateTimeWithSecond:
+                maxLength = 14;
+                break;
+            case DateInputFormat.Time:
+                maxLength = 4;
+                break;
+            case DateInputFormat.TimeWithSecond:
+                maxLength = 6;
+                break;
+            case DateInputFormat.YearMonth:
+                maxLength = 6;
+                break;
+            case DateInputFormat.Year:
+                maxLength = 4;
+                break;
+        }
+    }
+}

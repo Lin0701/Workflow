@@ -1,0 +1,152 @@
+﻿@inherits SiteComponentBase
+@inject IWorkflowQueryExecutor queryExecutor
+@inject IWorkflowClient workflowClient
+
+<EditForm Model="Model" OnValidSubmit="@HandleValidSubmit">
+    <DataAnnotationsValidator />
+    <TelerikCard Class="shadow">
+        <CardBody>
+            <h5 class="font-weight-bold mt-2"><i class="fas fa-info-circle mr-2 text-primary"></i>基本資訊</h5>
+            <div class="d-flex justify-content-around">
+                <TelerikFloatingLabel Text="分支名稱" Class="w-75 mr-2">
+                    <TelerikTextBox @bind-Value="@Model.BranchName" Size="lg"></TelerikTextBox>
+                </TelerikFloatingLabel>
+                <TelerikFloatingLabel Text="分支等級" Class="w-75">
+                    <TelerikNumericTextBox @bind-Value="@Model.BranchLevel" Size="lg"></TelerikNumericTextBox>
+                </TelerikFloatingLabel>
+            </div>
+            <div class="row">
+                <div class="col-6">
+                    <TelerikValidationMessage For="@(() => Model.BranchName)" />
+                    <TelerikValidationTooltip For="@(() => Model.BranchName)" TargetSelector="#BranchName" />
+                </div>
+                <div class="col-6">
+                    <TelerikValidationMessage For="@(() => Model.BranchLevel)" />
+                    <TelerikValidationTooltip For="@(() => Model.BranchLevel)" TargetSelector="#BranchLevel" />
+                </div>
+            </div>
+            <hr />
+            <h5 class="font-weight-bold mt-2"><i class="fas fa-filter text-primary mr-2"></i>路徑條件設定</h5>
+            <Banner Theme="info" FullWidth="true" Class="mt-3">
+                依據部門、角色、職位判斷申請人所屬簽核分支
+            </Banner>
+            <div class="d-flex justify-content-center mt-3">
+                <TelerikFloatingLabel Text="部門" Class="w-100">
+                    <DepartmentMutiSelector @bind-Value="Model.DepartmentIds" Filterable="true" Size="lg"></DepartmentMutiSelector>
+                </TelerikFloatingLabel>
+            </div>
+            <div class="d-flex mt-1">
+                <button type="button" class="btn btn-sm btn-primary mr-2" @onclick="e => GetDeptByLevel(1)"><i class="fas fa-share mr-2"></i>一級單位</button>
+                <button type="button" class="btn btn-sm btn-primary mr-2" @onclick="e => GetDeptByLevel(2)"><i class="fas fa-share mr-2"></i>二級單位</button>
+                <button type="button" class="btn btn-sm btn-primary mr-2" @onclick="GetAllDept"><i class="fas fa-share mr-2"></i>全選</button>
+                <button type="button" class="btn btn-sm btn-light border-1 border-dark" @onclick="RestDept"><i class="fas fa-undo-alt mr-2"></i>清除</button>
+            </div>
+            <div class="d-flex justify-content-center mt-3">
+                <TelerikFloatingLabel Text="職位" Class="w-100">
+                    <PositionMutiSelector @bind-Value="Model.PositionIds" Filterable="true" Size="lg"></PositionMutiSelector>
+                </TelerikFloatingLabel>
+            </div>
+            <div class="d-flex justify-content-center mt-3">
+                <TelerikFloatingLabel Text="角色" Class="w-100">
+                    <RoleTypeMutiSelector @bind-Value="Model.RoleTypeIds" Filterable="true" Size="lg"></RoleTypeMutiSelector>
+                </TelerikFloatingLabel>
+            </div>
+        </CardBody>
+        <CardFooter>
+            <div class="d-flex justify-content-end">
+                <button type="submit" class="btn btn-primary mr-2"><i class="fas fa-save"></i>儲存</button>
+                <button type="button" class="btn btn-secondary" @onclick="Cancel"><i class="fas fa-reply"></i>回上一頁</button>
+            </div>
+        </CardFooter>
+    </TelerikCard>
+</EditForm>
+
+
+@code {
+    private List<KeyValuePair<string, string>> applyTypes = new List<KeyValuePair<string, string>>
+    {
+        new KeyValuePair<string, string>("一般申請", "一般申請"),
+        new KeyValuePair<string, string>("特殊申請", "特殊申請"),
+    };
+
+    private List<OrgUnitModel> orgUnits = new List<OrgUnitModel>();
+
+    private WorkflowBranchModel model = null!;
+
+    [Parameter]
+    public WorkflowBranchModel Model
+    {
+        get => model;
+        set
+        {
+            if (this.model == value)
+                return;
+
+            this.model = value;
+            ModelChanged.InvokeAsync(value);
+        }
+    }
+
+    [Parameter]
+    public EventCallback<WorkflowBranchModel> ModelChanged { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    [Parameter]
+    public EventCallback<WorkflowBranchModel> OnSave { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await TodoAsync(async () =>
+        {
+            var criteria = CriteriaFactory.Create(new
+            {
+                id = default(string)!,
+                tiasLevel = default(int?),
+                department = new
+                {
+                    id = default(string)!,
+                    departmentName = default(string)!,
+                }
+            });
+
+            criteria.AddOrderBy(x => x.department.departmentName);
+            var result = await queryExecutor.RunQueryAsync(criteria, "orgUnit");
+
+            if (result.Data is not null)
+            {
+                orgUnits = result.Data.Select(x => new OrgUnitModel
+                {
+                    DepartmentId = x.department.id,
+                    TiasLevel = x.tiasLevel
+                }).ToList();
+            }
+        }, showSucess: false);
+    }
+
+    private void GetDeptByLevel(int level)
+    {
+        Model.DepartmentIds = orgUnits.Where(x => x.TiasLevel == level).Select(x => x.DepartmentId).ToList();
+    }
+
+    private void GetAllDept()
+    {
+        Model.DepartmentIds = orgUnits.Select(x => x.DepartmentId).ToList();
+    }
+
+    private void RestDept()
+    {
+        Model.DepartmentIds = new List<string>();
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        await OnSave.InvokeAsync(Model);
+    }
+
+    private async Task Cancel()
+    {
+        await OnCancel.InvokeAsync();
+    }
+}

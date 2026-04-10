@@ -1,0 +1,120 @@
+﻿@inherits SiteComponentBase
+@inject IWorkflowQueryExecutor queryExecutor
+@inject IWorkflowClient workflowClient
+
+<div class="d-flex">
+    <button type="button" class="btn btn-light border border-1 border-dark mr-2" @onclick="Cancel">
+        <i class="fas fa-undo-alt mr-2"></i>回上一頁
+    </button>
+    <button type="button" class="btn btn-primary mr-2" @onclick="Reset"><i class="fas fa-outdent mr-2"></i>清稿</button>
+</div>
+<TelerikGrid Data="@datas.OrderBy(x => x.CRDate)" Sortable="false" Pageable="false" Class="shadow mt-2">
+    <GridColumns>
+        <GridColumn Field="@nameof(GridModel.Sort)" Title="項次" Width="10%" TextAlign="@ColumnTextAlign.Center" Sortable="false" />
+        <GridColumn Field="@nameof(GridModel.StageName)" Title="關卡名稱" Width="30%" TextAlign="@ColumnTextAlign.Center" Sortable="false" />
+        <GridColumn Field="@nameof(GridModel.ActionName)" Title="簽核操作" Width="30%" TextAlign="@ColumnTextAlign.Center" Sortable="false" />
+        <GridColumn Title="簽核人" Width="20%" TextAlign="@ColumnTextAlign.Center" Sortable="false">
+            <Template>
+                @{
+                    var item = (GridModel)context;
+
+                    <span>@item.Approver.EmployeeName</span>
+                }
+            </Template>
+        </GridColumn>
+    </GridColumns>
+    <NoDataTemplate>
+        <strong>無 資 料</strong>
+    </NoDataTemplate>
+</TelerikGrid>
+
+@code{
+    private List<GridModel> datas = new List<GridModel>();
+
+    [Parameter] 
+    public string FormInstanceId { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await TodoAsync(async () =>
+        {
+            await LoadData();
+        },showSucess: false);
+    }
+
+    private async Task LoadData()
+    {
+        var criteria = CriteriaFactory.Create(new
+        {
+            id = default(string)!,
+            workflowStageHistorys = new[]
+                {
+                    new
+                    {
+                        stageName = default(string)!,
+                        actionName = default(string)!,
+                        comment = default(string)!,
+                        approverJson = default(string)!,
+                        crDate = default(DateTime)!
+                    }
+                }
+        });
+
+        criteria.AddFilter(x => x.id == FormInstanceId);
+
+        var result = await queryExecutor.RunQueryAsync(criteria, "formInstance");
+
+        if (result.Data is not null)
+        {
+            datas = result.Data
+                .SelectMany(x => x.workflowStageHistorys)
+                .OrderBy(x => x.crDate)
+                .Select((x, y) => new GridModel
+                {
+                    Sort = (y + 1).ToString(),
+                    StageName = x.stageName,
+                    ActionName = x.actionName,
+                    Comment = x.comment,
+                    CRDate = x.crDate.GetShortDateTime(),
+                    Approver = JsonConvert.DeserializeObject<ApproverInstanceModel>(x.approverJson) ?? new ApproverInstanceModel()
+                }).ToList();
+        }
+    }
+
+    private void Cancel()
+    {
+        OnCancel.InvokeAsync();
+    }
+
+    private async Task Reset()
+    {
+        if (await js.SweetAlertConfirmAsync(message: "是否要進行清稿？", icon: "warning"))
+        {
+            await TodoAsync(async () =>
+            {
+                var user = await GetUserAsync();
+
+                await workflowClient.ResetReviewHistoryAsync(new ResetReviewHistoryCommand
+                {
+                    FormInstanceId = FormInstanceId,
+                    UserId = user.GetId()
+                });
+
+                await LoadData();
+            }, successMessage: "清稿成功");
+        }
+    }
+
+    class GridModel
+    {
+        public string Sort { get; set; } = null!;
+        public string StageName { get; set; } = null!;
+        public string ActionName { get; set; } = null!;
+        public ApproverInstanceModel Approver { get; set; } = null!;
+        public string Comment { get; set; } = null!;
+        public string CRDate { get; set; } = null!;
+    }
+}

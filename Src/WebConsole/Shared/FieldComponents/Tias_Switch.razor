@@ -1,0 +1,77 @@
+﻿@inherits TiasFieldComponentBase
+
+<TelerikSwitch Class="@Class" @bind-Value="valueProxy"></TelerikSwitch>
+
+@if (CurrentEditContext is not null)
+{
+    @foreach (var message in CurrentEditContext.GetValidationMessages(_fieldIdentifier))
+    {
+        <div class="text-danger">@message</div>
+    }
+}
+
+@code {
+    private bool valueProxy
+    {
+        get => FormatValueAsString(this.Value);
+        set
+        {
+            var outValue = ParseValueFromString(value);
+
+            if (Value == outValue) return;
+
+            Value = outValue;
+            _ = ValueChanged.InvokeAsync(outValue);
+        }
+    }
+
+    [Parameter]
+    public string Value { get; set; } = null!;
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+    [Parameter]
+    public string Id { get; set; } = null!;
+    [Parameter]
+    public string Width { get; set; } = null!;
+    [Parameter]
+    public bool IsReview { get; set; }
+    [Parameter]
+    public string Class { get; set; } = null!;
+    [Parameter]
+    public string Label { get; set; } = null!;
+
+    protected override void OnInitialized()
+    {
+        if (IsReview)
+        {
+            if (FieldPermission is not null && FieldPermission.IsReadOnly)
+            {
+                Class += FieldPermission is null ? "" : "readonly-style";
+            }
+        }
+        else
+        {
+            Class += "readonly-style";
+        }
+    }
+
+    private bool FormatValueAsString(string value)
+    {
+        bool valueFormat = false;
+
+        if (bool.TryParse(value, out bool newValue))
+        {
+            valueFormat = newValue;
+        }
+
+        return valueFormat;
+    }
+
+    private string ParseValueFromString(bool value)
+    {
+        return value.ToString();
+    }
+
+    protected override void OnValidate()
+    { }
+}

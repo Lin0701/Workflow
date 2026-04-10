@@ -1,0 +1,131 @@
+﻿@inherits SiteComponentBase
+@inject IFileStorageClient fileStorageClient
+@inject IWorkflowClient WorkflowClient
+@inject IWorkflowQueryExecutor queryExecutor
+
+<div class="card shadow mb-4">
+    <div class="card-body">
+        <div class="row" >
+            <div id="UploadInput" class="col-4" title="上傳格式: @string.Join(" / ", UploadTypes)">
+                <InputFile OnChange="@Upload" multiple></InputFile>
+            </div>
+        </div>
+        <Banner Class="mt-2" FullWidth="true" Theme="warning">上傳格式: @string.Join(" / ", UploadTypes)</Banner>
+        <div class="row mt-3 justify-content-center">
+            <TelerikGrid TItem="DocumentInfoModel" @ref="gridRef" OnRead="OnRead" Sortable="false" SortMode="@SortMode.Single" Pageable="false" Resizable="true">
+                <GridColumns>
+                    <GridColumn Field="@nameof(DocumentInfoModel.FileName)" Title="檔案名稱" Width="60%" TextAlign="@ColumnTextAlign.Center" />
+                    <GridColumn Field="@nameof(DocumentInfoModel.CRDate)" Title="建立時間" Width="30%" TextAlign="@ColumnTextAlign.Center" />
+                    <GridCommandColumn Title="操作" Width="10%">
+                        <GridCommandButton Icon="delete" OnClick="OnDelete"></GridCommandButton>
+                    </GridCommandColumn>
+                </GridColumns>
+                <NoDataTemplate>
+                    <strong>無 資 料</strong>
+                </NoDataTemplate>
+            </TelerikGrid>
+        </div>
+    </div>
+    @* <div class="card-footer">
+        <div class="d-flex justify-content-end">
+            <button class="btn btn-primary mr-2" @onclick="Save"><i class="fas fa-save mr-2"></i>儲存</button>
+            <button class="btn btn-light border-1 border-dark" @onclick="Cancel"><i class="fas fa-reply mr-2"></i>回上一頁</button>
+        </div>
+    </div> *@
+</div>
+
+<TelerikTooltip TargetSelector="#UploadInput"
+                Position="TooltipPosition.Top"
+                ShowOn="@TooltipShowEvent.Hover"
+                Id="assetAutoComplete-tooltip">
+</TelerikTooltip>
+
+@code {
+    private TelerikGrid<DocumentInfoModel> gridRef = null!;
+    private List<DocumentInfoModel> datas = new List<DocumentInfoModel>();
+
+    [Parameter]
+    public List<string> Value { get; set; } = new List<string>();
+    [Parameter]
+    public EventCallback<List<string>> ValueChanged { get; set; }
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+    [Parameter]
+    public EventCallback<List<string>> OnSave { get; set; }
+    [Parameter]
+    public List<string> UploadTypes { get; set; } = new List<string>();
+
+
+    private async Task OnRead(GridReadEventArgs args)
+    {
+        datas = new List<DocumentInfoModel>();
+
+        foreach (var item in Value)
+        {
+            var result = await fileStorageClient.GetDocumentInfoAsync(item);
+
+            if (result is not null)
+            {
+                datas.Add(new DocumentInfoModel
+                {
+                    Id = result.Id.ToString(),
+                    FileName = result.OriginalFileName,
+                    CRDate = result.CreatedTime.DateTime.GetShortDateTime()
+                });
+            }
+        }
+
+        args.Data = datas;
+        args.Total = datas.Count();
+    }
+
+    private async Task Upload(InputFileChangeEventArgs e)
+    {
+        await TodoAsync(async () =>
+        {
+            var files = e.GetMultipleFiles();
+            var user = await GetUserAsync();
+
+            foreach (var item in files)
+            {
+                if (!UploadTypes.Any() || UploadTypes.Contains(item.Name.Split(".")[1]))
+                {
+                    var documentInfoId = await fileStorageClient.UploadDocumentAsync("Workflow", new Infrastructure.Services.FileStorage.FileParameter
+                    (
+                         item.OpenReadStream(),
+                         item.Name,
+                         item.ContentType
+                    ));
+
+                    Value.Add(documentInfoId);
+                    await ValueChanged.InvokeAsync(Value);
+                }
+                else
+                {
+                    await js.SweetAlertAsync(message: "請選擇正確格式上傳!", icon: "warning");
+                }
+            }
+
+            gridRef.Rebind();
+        }, showSucess:false);
+    }
+
+    private async Task OnDelete(GridCommandEventArgs args)
+    {
+        if (await js.SweetAlertConfirmAsync(message: "是否要刪除此檔案？", icon: "warning"))
+        {
+            await TodoAsync(async () =>
+            {
+                var item = (DocumentInfoModel)args.Item;
+                Value.Remove(item.Id);
+                await ValueChanged.InvokeAsync(Value);
+                gridRef.Rebind();
+            }, showSucess: false);
+        }
+    }
+
+    private async Task Cancel()
+    {
+        await OnCancel.InvokeAsync();
+    }
+}

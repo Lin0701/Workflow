@@ -1,0 +1,132 @@
+@using GraphQL.EntityFramework.Client
+@inject IWorkflowQueryExecutor queryExecutor
+
+<TelerikDropDownList Data="@data"
+                     @bind-Value="@Value"
+                     ValueField="Key"
+                     TextField="Value"
+                     FillMode="@FillMode"
+                     Rounded="@Rounded"
+                     Size="@Size"
+                     Enabled="@Enabled"
+                     Filterable="@Filterable"
+                     FilterDebounceDelay="@FilterDebounceDelay"
+                     DefaultText="@DefaultText"
+                     TabIndex="@TabIndex"
+                     Width="@Width"
+                     Id="@Id"
+                     OnChange="HandleOnChange">
+</TelerikDropDownList>
+
+
+@code {
+    private List<KeyValuePair<string, string>> data = null!;
+
+    private string value = null!;
+    [Parameter]
+    public string Value
+    {
+        get => value;
+        set
+        {
+            if (this.value == value)
+                return;
+
+            this.value = value;
+            ValueChanged.InvokeAsync(value);
+        }
+    }
+
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    private string text = null!;
+    [Parameter]
+    public string Text
+    {
+        get => text;
+        set
+        {
+            if (this.text == value)
+                return;
+
+            this.text = value;
+            TextChanged.InvokeAsync(value);
+        }
+    }
+
+    [Parameter]
+    public EventCallback<string> TextChanged { get; set; }
+
+    [Parameter]
+    public string Rounded { get; set; } = null!;
+
+    [Parameter]
+    public string DefaultText { get; set; } = null!;
+
+    [Parameter]
+    public string Id { get; set; } = null!;
+
+    [Parameter]
+    public int? TabIndex { get; set; }
+
+    [Parameter]
+    public string Width { get; set; } = null!;
+
+    [Parameter]
+    public string FillMode { get; set; } = null!;
+
+    [Parameter]
+    public string Size { get; set; } = null!;
+
+    [Parameter]
+    public bool Enabled { get; set; } = true;
+
+    [Parameter]
+    public bool Filterable { get; set; }
+
+    [Parameter]
+    public int FilterDebounceDelay { get; set; } = 150;
+
+    [Parameter]
+    public EventCallback<KeyValuePair<string, string>> OnChange { get; set; }
+
+    protected async override Task OnInitializedAsync()
+    {
+        var criteria = CriteriaFactory.Create(new
+        {
+            id = default(string)!,
+            positionName = default(string)!,
+            code = default(string)!
+        });
+
+        criteria.AddOrderBy(x => x.id);
+        var result = await queryExecutor.RunQueryAsync(criteria, "employeePositions");
+        data = result.Data.Select(x => new KeyValuePair<string, string>(x.id, $"{x.positionName}({x.code})")).ToList();
+
+        if (DefaultText == null)
+        {
+            if (this.Value == null && data.Count > 0)
+            {
+                this.Value = data[0].Key;
+                this.Text = data[0].Value;
+            }
+        }
+    }
+
+    private async void HandleOnChange(object input)
+    {
+        var id = (string)input;
+        if (!string.IsNullOrEmpty(id))
+        {
+            var item = this.data.First(x => x.Key == id);
+            this.Text = item.Value;
+            await OnChange.InvokeAsync(item);
+        }
+        else
+        {
+            this.Text = string.Empty;
+            await OnChange.InvokeAsync(new KeyValuePair<string, string>(string.Empty, DefaultText));
+        }
+    }
+}

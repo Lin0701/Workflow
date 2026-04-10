@@ -1,0 +1,137 @@
+﻿<div class="card mb-3 @Class">
+    <div class="card-body p-2">
+        <TelerikGrid Data="@rowFieldDic" Sortable="false" Pageable="false" Class="shadow">
+            <GridToolBar>
+                <TelerikButton ButtonType="ButtonType.Button" ThemeColor="primary" Enabled="@(StageOrder==1)" OnClick="OnNewRow">新增</TelerikButton>
+            </GridToolBar>
+            <GridColumns>
+                <GridCommandColumn Title="操作" Width="60px">
+                    @{
+                        var item = (Dictionary<int, Dictionary<int, (int? FieldWidth, string Label, string Name)>>)context;
+                        <div class="d-flex justify-content-center">
+                            <GridCommandButton Icon="delete" Enabled="@(item.First().Key != 1 && StageOrder == 1)" OnClick="OnDeleteRow"></GridCommandButton>
+                        </div>
+                    }
+                </GridCommandColumn>
+                <GridColumn Title="項次" Width="50px" TextAlign="@ColumnTextAlign.Center" Sortable="false">
+                    <Template>
+                        @{
+                            var item = (Dictionary<int, Dictionary<int, (int? FieldWidth, string Label, string Name)>>)context;
+
+                            <label>@item.First().Key</label>
+                        }
+                    </Template>
+                </GridColumn>
+                @foreach (var fieldSettingDics in rowFieldDic.First().Values.ToList())
+                {
+                    foreach (var dic in fieldSettingDics)
+                    {
+                        var fieldPermission = FieldPermissions is null ? null : FieldPermissions.FirstOrDefault(x => x.FieldName == dic.Value.Name);
+
+                        <GridColumn Title="@dic.Value.Label" Width="@(dic.Value.FieldWidth.HasValue ? $"{dic.Value.FieldWidth + 20}px" : "100%")" TextAlign="@ColumnTextAlign.Center" Sortable="false">
+                            <HeaderTemplate>
+                                <span>@dic.Value.Label</span><span class="text-danger">@(fieldPermission is not null && fieldPermission.IsRequired ? " *" : "")</span>
+                            </HeaderTemplate>
+                            <Template>
+                                @{
+                                    var item = (Dictionary<int, Dictionary<int, (int? FieldWidth, string Label, string Name)>>)context;
+
+                                    var fieldInstance = Model
+                                    .Where(x => x.FieldSetting.Row == item.First().Key && x.FieldSetting.Sort == dic.Key)
+                                    .First();
+
+                                    <CascadingValue Value="formEditContext">
+                                        <FieldInstanceComponent FieldPermission="fieldPermission" IsReview="@IsReview" @bind-Model="fieldInstance" />
+                                    </CascadingValue>
+                                }
+                            </Template>
+                        </GridColumn>
+                    }
+                }
+            </GridColumns>
+            <NoDataTemplate>
+                <strong>無 資 料</strong>
+            </NoDataTemplate>
+        </TelerikGrid>
+    </div>
+</div>
+
+@code {
+    private List<Dictionary<int, Dictionary<int, (int? FieldWidth, string Label, string Name)>>> rowFieldDic = new List<Dictionary<int, Dictionary<int, (int? FieldWidth, string Label, string Name)>>>();
+
+    [Parameter]
+    public List<FieldInstanceModel> Model { get; set; } = new List<FieldInstanceModel>();
+
+    // === 來自父的參數 ===
+    [Parameter] public FieldInstanceModel Container { get; set; } = null!;
+    [Parameter] public List<FieldInstanceModel> TableColumns { get; set; } = new();
+    [Parameter] public FormInstanceModel ParentModel { get; set; } = null!;
+    [Parameter] public string Class { get; set; } = string.Empty;
+    [Parameter] public bool IsReview { get; set; }
+    [Parameter] public int? StageOrder { get; set; }
+    [Parameter] public List<FieldPermissionModel> FieldPermissions { get; set; } = new List<FieldPermissionModel>();
+    [CascadingParameter]
+    public EditContext? formEditContext { get; set; }
+
+    protected override void OnInitialized()
+    {
+        LoadData();
+    }
+
+    private void LoadData()
+    {
+        rowFieldDic = Model
+            .OrderBy(x => x.FieldSetting.Sort)
+            .GroupBy(x => x.FieldSetting.Row)
+            .Select(g => new Dictionary<int, Dictionary<int, (int? FieldWidth, string Label, string Name)>>
+            {
+                [g.Key] = g.ToDictionary(
+                    x => x.FieldSetting.Sort,
+                    x => (x.FieldSetting.FieldWidth, x.Label, x.Name)
+                )
+            })
+            .ToList();
+    }
+
+    private void OnNewRow()
+    {
+        var newRow = Model.Max(x => x.FieldSetting.Row) + 1;
+
+        foreach (var item in Model.GroupBy(x => x.FieldSetting.Row).First())
+        {
+            Model.Add(new FieldInstanceModel
+            {
+                Label = item.Label,
+                Name = item.Name,
+                FieldSetting = new FieldSettingsModel
+                {
+                    Row = newRow,
+                    Sort = item.FieldSetting.Sort,
+                    FieldOptions = item.FieldSetting.FieldOptions,
+                    FieldType = item.FieldSetting.FieldType,
+                    ColumnWidth = item.FieldSetting.ColumnWidth,
+                    FieldWidth = item.FieldSetting.FieldWidth,
+                    DefaultValue = item.FieldSetting.DefaultValue,
+                    PlaceholderText = item.FieldSetting.PlaceholderText
+                }
+            });
+        }
+
+        LoadData();
+    }
+
+    private void OnDeleteRow(GridCommandEventArgs args)
+    {
+        var groups = Model
+            .GroupBy(x => x.FieldSetting.Row)
+            .OrderBy(x => x.Key)
+            .Last();
+
+        if (groups.Key > 1)
+        {
+            Model.RemoveAll(x => x.FieldSetting.Row == groups.Key);
+        }
+
+        LoadData();
+    }
+}

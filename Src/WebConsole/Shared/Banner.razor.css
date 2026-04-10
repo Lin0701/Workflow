@@ -1,0 +1,65 @@
+﻿.fa-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: .75rem;
+    border-radius: .5rem;
+    padding: .875rem 1rem;
+    position: relative;
+    box-sizing: border-box;
+    background: var(--banner-bg);
+    color: var(--banner-fg);
+}
+
+    .fa-banner i {
+        font-size: 1.125rem;
+        margin-top: 2px;
+    }
+
+.fa-banner-body {
+    line-height: 1.45;
+}
+
+.fa-banner-close {
+    position: absolute;
+    top: .5rem;
+    right: .5rem;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    opacity: .65;
+}
+
+    .fa-banner-close:hover {
+        opacity: 1;
+    }
+
+/* === 語意顏色（與 Chip 完全一致）=== */
+.fa-banner-primary {
+    --banner-bg: #E7F1FF;
+    --banner-fg: #0D6EFD;
+}
+
+.fa-banner-success {
+    --banner-bg: #EAF7F0;
+    --banner-fg: #2E7D32;
+}
+
+.fa-banner-warning {
+    --banner-bg: #FFF7E0;
+    --banner-fg: #B07600;
+}
+
+.fa-banner-error {
+    --banner-bg: #FDECEE;
+    --banner-fg: #C82333;
+}
+
+.fa-banner-info {
+    --banner-bg: #E9F4FF;
+    --banner-fg: #1677FF;
+}
+
+.fa-banner-neutral {
+    --banner-bg: #EFEFEF;
+    --banner-fg: #6B6B6B;
+}

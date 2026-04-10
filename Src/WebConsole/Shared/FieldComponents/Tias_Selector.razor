@@ -1,0 +1,122 @@
+﻿@inherits TiasFieldComponentBase
+
+<TelerikDropDownList Data="@Options"
+                     @bind-Value="@valueProxy"
+                     ValueField="Key"
+                     TextField="Value"
+                     FillMode="outline"
+                     Filterable="@Filterable"
+                     FilterDebounceDelay="@FilterDebounceDelay"
+                     DefaultText="@DefaultText"
+                     TabIndex="@TabIndex"
+                     Width="@Width"
+                     Id="@Id"
+                     OnChange="HandleOnChange"
+                     Class="@Class">
+</TelerikDropDownList>
+@if (CurrentEditContext is not null && string.IsNullOrEmpty(valueProxy))
+{
+    @foreach (var message in CurrentEditContext.GetValidationMessages(_fieldIdentifier))
+    {
+        <div class="text-danger">@message</div>
+    }
+}
+
+@code {
+    private bool enabled;
+    private string? valueProxy
+    {
+        get => Value;
+        set
+        {
+            if (Value == value) return;
+            Value = value;
+            _ = ValueChanged.InvokeAsync(value);
+        }
+    }
+
+    [Parameter]
+    public string? Value { get; set; }
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+
+    private string text
+    {
+        get => Text;
+        set
+        {
+            if (Text == value) return;
+            Text = value;
+            _ = TextChanged.InvokeAsync(value);
+        }
+    }
+    [Parameter]
+    public string Text { get; set; } = null!;
+    [Parameter]
+    public EventCallback<string> TextChanged { get; set; }
+
+    [Parameter]
+    public List<FieldOptionModel> Options { get; set; } = new List<FieldOptionModel>();
+    [Parameter]
+    public string Id { get; set; } = null!;
+    [Parameter]
+    public int? TabIndex { get; set; }
+    [Parameter]
+    public string Width { get; set; } = null!;
+    [Parameter]
+    public string PlaceholderText { get; set; } = null!;
+    [Parameter]
+    public string DefaultValue { get; set; } = "請選擇";
+    [Parameter]
+    public string Class { get; set; } = null!;
+    [Parameter]
+    public string FillMode { get; set; } = null!;
+    [Parameter]
+    public bool Filterable { get; set; } = true;
+    [Parameter]
+    public bool IsReview { get; set; }
+    [Parameter]
+    public int FilterDebounceDelay { get; set; } = 150;
+    [Parameter]
+    public string DefaultText { get; set; } = "請選擇";
+    [Parameter]
+    public string Label { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback<FieldOptionModel> OnChange { get; set; }
+
+    private async Task HandleOnChange(object input)
+    {
+        var id = (string)input;
+        if (!string.IsNullOrEmpty(id))
+        {
+            var item = this.Options.First(x => x.Id == id);
+            this.Text = item.Value;
+            await OnChange.InvokeAsync(item);
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        if (IsReview)
+        {
+            if (FieldPermission is not null && FieldPermission.IsReadOnly)
+            {
+                Class += FieldPermission is null ? "" : "readonly-style";
+            }
+        }
+        else
+        {
+            Class += "readonly-style";
+        }
+    }
+
+    protected override void OnValidate()
+    {
+        ValidateRequired(
+            condition: FieldPermission?.IsRequired == true,
+            isEmpty: string.IsNullOrEmpty(valueProxy),
+            message: $"請選擇{Label}"
+        );
+    }
+}

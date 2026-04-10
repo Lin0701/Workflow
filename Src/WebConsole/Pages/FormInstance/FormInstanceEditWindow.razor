@@ -1,0 +1,584 @@
+﻿@inherits SiteComponentBase
+@inject IWorkflowQueryExecutor queryExecutor
+@inject IWorkflowClient workflowClient
+
+@if (showReviewSettingWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="60%" MaxHeight="95%">
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="@OnReviewWindowClose" />
+        </WindowActions>
+        <WindowTitle>
+            <span><i class="fas fa-tasks mr-2"></i>簽核流程</span>
+        </WindowTitle>
+        <WindowContent>
+            <ReviewSettingWindow @bind-Model="model.WorkflowStageInstances" Fields="fieldDatas"></ReviewSettingWindow>
+        </WindowContent>
+    </TelerikWindow>
+}
+
+@if (showHistorywWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="60%" MaxHeight="95%">
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="@OnHistoryWindowClose" />
+        </WindowActions>
+        <WindowTitle>
+            <span><i class="fas fa-tasks mr-2"></i>簽核歷程</span>
+        </WindowTitle>
+        <WindowContent>
+            <FormInstanceReviewHistoryWindow FormInstanceId="@FormInstanceId" OnCancel="OnHistoryWindowClose"></FormInstanceReviewHistoryWindow>
+        </WindowContent>
+    </TelerikWindow>
+}
+
+@if (showApplyWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="40%" MaxHeight="95%">
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="@OnApplyWindowClose" />
+        </WindowActions>
+        <WindowTitle>
+            <span><i class="fas fa-edit mr-2"></i>申請建議說明</span>
+        </WindowTitle>
+        <WindowContent>
+            <TelerikFloatingLabel Text="申請建議" Class="w-100 text-secondary">
+                <TelerikTextArea @bind-Value="comment" AutoSize="true"></TelerikTextArea>
+            </TelerikFloatingLabel>
+            <div class="d-flex justify-content-end mt-3">
+                <button class="btn btn-light border-1 border-secondary mr-2" @onclick="OnApplyWindowClose"><i class="fas fa-undo-alt mr-2"></i>取消</button>
+                <button class="btn btn-primary" @onclick="Apply"><i class="fas fa-arrow-circle-right mr-2"></i>送出</button>
+            </div>
+        </WindowContent>
+    </TelerikWindow>
+}
+
+<TelerikCard>
+    <CardBody>
+        @foreach (var group in model.FieldInstances.GroupBy(x => new { x.FieldSetting.GroupSort, x.FieldSetting.GroupType, x.FieldSetting.GroupName }))
+        {
+            <div class="card shadow mt-2 field-group-card">
+                <div class="card-body">
+                    <div class="d-flex">
+                        <h5 class="text-primary font-weight-bold"><i class="fas fa-folder mr-2"></i>@group.Key.GroupName</h5>
+                    </div>
+                    <hr />
+                    @if (group.Key.GroupType == GroupType.Table)
+                    {
+                        <Tias_Table_Instance Model="group.ToList()" IsReview="@isReview" StageOrder="@model.StageOrder" />
+                    }
+                    else
+                    {
+
+                        @foreach (var rowGroup in group.OrderBy(x => x.FieldSetting.Sort).GroupBy(x => x.FieldSetting.Row))
+                        {
+                            <div class="row form-group">
+                                @foreach (var item in rowGroup)
+                                {
+                                    <div class="col-@item.FieldSetting.ColumnWidth" @key="item.Name">
+                                        <FieldInstanceComponent Model="item" IsReview="@isReview" />
+                                    </div>
+                                }
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        }
+    </CardBody>
+    <CardHeader>
+        <div class="d-flex justify-content-end">
+            <button class="btn btn-light border-1 border-secondary mr-2 shadow" @onclick="Previous"><i class="fas fa-undo-alt mr-2"></i>回上一頁</button>
+            <button class="btn btn-primary mr-2 shadow" @onclick="OnReviewWindowOpen"><i class="fas fa-share-alt mr-2"></i>檢視流程</button>
+            <button class="btn btn-primary mr-2 shadow" @onclick="OnHistoryWindowOpen"><i class="fas fa-list mr-2"></i>檢視歷程</button>
+            <button class="btn btn-primary mr-2 shadow" @onclick="Save"><i class="fas fa-save mr-2"></i>儲存表單</button>
+            <button class="btn btn-danger mr-2 shadow" @onclick="Cancel"><i class="fas fa-ban mr-2"></i>取消申請</button>
+            <button class="btn btn-success shadow" @onclick="OnApplyWindowOpen"><i class="fas fa-arrow-circle-right mr-2"></i>送出申請</button>
+        </div>
+    </CardHeader>
+</TelerikCard>
+
+@code {
+    private FormInstanceModel model = new();
+    //private readonly List<GroupView> _groups = new();
+    private List<KeyValuePair<string, string>> fieldDatas = new List<KeyValuePair<string, string>>();
+
+    private bool showReviewSettingWindow;
+    private bool showHistorywWindow;
+    private bool showApplyWindow;
+    private string comment = null!;
+    private bool isReview = true;
+
+    [Parameter]
+    public string FormInstanceId { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback OnPrevious { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnSubmit { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await TodoAsync(async () =>
+        {
+            await LoadData();
+        }, showSucess: false);
+    }
+
+    private async Task LoadData()
+    {
+        var criteria = CriteriaFactory.Create(new
+        {
+            id = default(string)!,
+            formNo = default(string)!,
+            formName = default(string)!,
+            description = default(string)!,
+            version = default(string)!,
+            stageOrder = default(int)!,
+            crDate = default(DateTime)!,
+            crUser = new
+            {
+                id = default(string)!,
+                name = default(string)!
+            },
+            department = new
+            {
+                id = default(string)!,
+                departmentName = default(string)!
+            },
+            fieldInstances = new[]
+            {
+                new
+                {
+                    label = default(string)!,
+                    name = default(string)!,
+                    value = default(string)!,
+                    fieldSettingJson = default(string)!
+                }
+            },
+            workflowStageInstances = new[]
+            {
+                new
+                {
+                    id = default(string)!,
+                    stageName = default(string)!,
+                    stageOrder = default(int)!,
+                    stageType = default(string)!,
+                    approvalType = default(string)!,
+                    targetStageType = default(string)!,
+                    targetStageOrder = default(int)!,
+                    workflowSubStageInstances = new[]
+                    {
+                        new
+                        {
+                            id = default(string)!,
+                            subStageName = default(string)!,
+                            reviewLevel = default(int)!,
+                            actionNumber = default(int)!,
+                            emailNotify = default(bool)!,
+                            teamPlusNotify = default(bool)!,
+                            approversJson = default(string)!,
+                            approvalRulesJson = default(string)!,
+                            fieldPermissionsJson = default(string)!,
+                        }
+                    }
+                }
+            },
+            workflowStageHistorys = new[]
+            {
+                new
+                {
+                    stageName = default(string)!,
+                    actionName = default(string)!,
+                    comment = default(string)!,
+                    approverJson = default(string)!,
+                    crDate = default(DateTime)!
+                }
+            }
+        });
+
+        criteria.AddFilter(x => x.id == FormInstanceId);
+
+        var result = await queryExecutor.RunQueryAsync(criteria, "formInstance");
+
+        if (result.Data is not null)
+        {
+            model = result.Data.Select(x => new FormInstanceModel
+            {
+                Id = x.id,
+                FormName = x.formName,
+                FormNo = x.formNo,
+                Description = x.description,
+                Applicant = x.crUser.name,
+                Version = x.version,
+                StageOrder = x.stageOrder,
+                DepartmentName = x.department.departmentName,
+                CRDate = x.crDate.GetShortDateTime(),
+                FieldInstances = x.fieldInstances.Select(y => new FieldInstanceModel
+                {
+                    Label = y.label,
+                    Name = y.name,
+                    Value = y.value,
+                    FieldSetting = JsonConvert.DeserializeObject<FieldSettingsModel>(y.fieldSettingJson) ?? new FieldSettingsModel()
+                }).ToList(),
+                WorkflowStageInstances = x.workflowStageInstances.Select(y => new WorkflowStageInstanceModel
+                {
+                    Id = y.id,
+                    StageName = y.stageName,
+                    StageOrder = y.stageOrder,
+                    StageType = y.stageType,
+                    ApprovalType = y.approvalType,
+                    TargetStageOrder = y.targetStageOrder,
+                    TargetStageType = y.targetStageType,
+                    WorkflowSubStageInstances = y.workflowSubStageInstances.Select(z => new WorkflowSubStageInstanceModel
+                    {
+                        Id = z.id,
+                        SubStageName = z.subStageName,
+                        ReviewLevel = z.reviewLevel,
+                        ActionNumber = z.actionNumber,
+                        EmailNotify = z.emailNotify,
+                        TeamPlusNotify = z.teamPlusNotify,
+                        ApprovalRules = JsonConvert.DeserializeObject<List<ApprovalRuleModel>>(z.approvalRulesJson) ?? new List<ApprovalRuleModel>(),
+                        Approvers = JsonConvert.DeserializeObject<List<ApproverInstanceModel>>(z.approversJson) ?? new List<ApproverInstanceModel>(),
+                        FieldPermissions = JsonConvert.DeserializeObject<List<FieldPermissionModel>>(z.fieldPermissionsJson) ?? new List<FieldPermissionModel>(),
+                    }).ToList()
+                }).ToList(),
+                WorkflowStageHistorys = x.workflowStageHistorys.Select(j => new WorkflowStageHistoryModel
+                {
+                    StageName = j.stageName,
+                    ActionName = j.actionName,
+                    CRDate = j.crDate.GetShortDateTime(),
+                    Approver = JsonConvert.DeserializeObject<ApproverInstanceModel>(j.approverJson) ?? new ApproverInstanceModel()
+                }).ToList()
+            }).First();
+
+            fieldDatas = model.FieldInstances
+                .GroupBy(x => new { x.Label, x.Name})
+                .Select(x => new KeyValuePair<string, string>(x.Key.Name, x.Key.Name))
+                .ToList();
+
+            // ★ 只在這裡做分群與分塊
+            //RebuildGroups();
+        }
+    }
+
+    // private bool IsTableContainer(FieldInstanceModel f) =>
+    //    f.FieldSetting.FieldType.ComponentName == "Tias_Table"
+    //    && !f.FieldSetting.IsTableChild
+    //    && f.FieldSetting.Depth == 0;
+
+    // private bool IsTableChild(FieldInstanceModel f) => f.FieldSetting.IsTableChild;
+
+    // private void RebuildGroups()
+    // {
+    //     _groups.Clear();
+
+    //     var grouped = model.FieldInstances
+    //         .GroupBy(f => new { f.FieldSetting.GroupName, f.FieldSetting.GroupSort })
+    //         .OrderBy(g => g.Key.GroupSort);
+
+    //     foreach (var g in grouped)
+    //     {
+    //         var blocks = BuildGroupBlocks(g.ToList()).ToList();
+    //         var key = $"{g.Key.GroupSort}:{g.Key.GroupName}";
+
+    //         _groups.Add(new GroupView
+    //         {
+    //             Key = key,
+    //             Name = g.Key.GroupName,
+    //             Blocks = blocks
+    //         });
+    //     }
+    // }
+
+    // private IEnumerable<RowBlock> BuildGroupBlocks(List<FieldInstanceModel> groupItems)
+    // {
+    //     var ordered = groupItems
+    //         .OrderBy(x => x.FieldSetting.Row)
+    //         .ThenBy(x => x.FieldSetting.Sort)
+    //         .ToList();
+
+    //     var containers = new List<(FieldInstanceModel item, int idx)>();
+    //     var children = new List<(FieldInstanceModel item, int idx)>();
+
+    //     for (int i = 0; i < ordered.Count; i++)
+    //     {
+    //         var f = ordered[i];
+    //         if (IsTableContainer(f)) containers.Add((f, i));
+    //         else if (IsTableChild(f)) children.Add((f, i));
+    //     }
+
+    //     var blocks = new List<RowBlock>();
+
+    //     if (containers.Count == 0)
+    //     {
+    //         blocks.Add(new RowBlock { IsTable = false, FlatFields = ordered.Where(f => !IsTableContainer(f)).ToList() });
+    //         return blocks;
+    //     }
+
+    //     var map = containers.ToDictionary(c => c.item, _ => new List<FieldInstanceModel>());
+    //     var firstContainer = containers.First().item;
+
+    //     foreach (var (child, childIdx) in children)
+    //     {
+    //         var prev = containers.Where(c => c.idx < childIdx).LastOrDefault();
+    //         if (prev.item != null) map[prev.item].Add(child);
+    //         else map[firstContainer].Add(child);
+    //     }
+
+    //     for (int idx = 0; idx < containers.Count; idx++)
+    //     {
+    //         var container = containers[idx].item;
+    //         var cols = map[container].OrderBy(x => x.FieldSetting.Sort).ToList();
+
+    //         blocks.Add(new RowBlock
+    //         {
+    //             IsTable = true,
+    //             TableContainer = container,
+    //             TableColumns = cols,
+    //         });
+    //     }
+
+    //     var normals = ordered.Where(f => !IsTableContainer(f) && !IsTableChild(f)).ToList();
+    //     if (normals.Count > 0)
+    //     {
+    //         blocks.Add(new RowBlock { IsTable = false, FlatFields = normals });
+    //     }
+
+    //     return blocks;
+    // }
+
+    private void OnRowDrop(GridRowDropEventArgs<WorkflowStageInstanceModel> args)
+    {
+        // A) 先把目前集合的 StageOrder 數值抓出來並做整體排序（小到大）
+        var sortedOrders = model.WorkflowStageInstances
+            .Select(x => x.StageOrder)
+            .OrderBy(x => x)
+            .ToList();
+
+        // B) 算出來源 / 目的索引
+        var item = args.Item;
+        var srcIndex = model.WorkflowStageInstances.IndexOf(item);
+
+        var destItem = args.DestinationItem;
+        var destIndex = model.WorkflowStageInstances.IndexOf(destItem);
+        if (destIndex < 0) return;
+
+        if (args.DropPosition == GridRowDropPosition.After)
+            destIndex++;
+
+        // 邊界修正
+        if (destIndex < 0) destIndex = 0;
+        if (destIndex > model.WorkflowStageInstances.Count) destIndex = model.WorkflowStageInstances.Count;
+
+        // C) 先把項目移到新位置（注意移除後的索引位移）
+        model.WorkflowStageInstances.RemoveAt(srcIndex);
+        if (destIndex > srcIndex) destIndex--; // 移除後往後插需 -1
+        model.WorkflowStageInstances.Insert(destIndex, item);
+
+        // D) 依「目前索引」回填「已排序好的 StageOrder」
+        for (int i = 0; i < model.WorkflowStageInstances.Count; i++)
+        {
+            model.WorkflowStageInstances[i].StageOrder = sortedOrders[i];
+        }
+    }
+
+    private void OnDeleteStage(GridCommandEventArgs args)
+    {
+        var item = (WorkflowStageInstanceModel)args.Item;
+
+        model.WorkflowStageInstances.Remove(item);
+    }
+
+    private void OnReviewWindowOpen()
+    {
+        showReviewSettingWindow = true;
+    }
+
+    private void OnReviewWindowClose()
+    {
+        showReviewSettingWindow = false;
+    }
+    
+    private void OnHistoryWindowOpen()
+    {
+        showHistorywWindow = true;
+    }
+
+    private void OnHistoryWindowClose()
+    {
+        showHistorywWindow = false;
+    }
+
+    private void OnApplyWindowOpen()
+    {
+        showApplyWindow = true;
+    }
+
+    private void OnApplyWindowClose()
+    {
+        showApplyWindow = false;
+    }
+
+    private async Task Store()
+    {
+        var user = await GetUserAsync();
+
+        await workflowClient.EditFormInstanceAsync(new EditFormInstanceCommand
+        {
+            FormInstanceId = this.FormInstanceId,
+            MdUserId = user.GetId(),
+            FieldInstances = model.FieldInstances.Select(x => new FieldInstanceDTO
+            {
+                Id = x.Id,
+                Label = x.Label,
+                Name = x.Name,
+                Value = x.Value,
+                FieldSetting = new FieldSettingsDTO
+                {
+                    GroupName = x.FieldSetting.GroupName,
+                    GroupType = (int)x.FieldSetting.GroupType,
+                    GroupSort = x.FieldSetting.GroupSort,
+                    Sort = x.FieldSetting.Sort,
+                    Row = x.FieldSetting.Row,
+                    ColumnWidth = x.FieldSetting.ColumnWidth,
+                    FieldWidth = x.FieldSetting.FieldWidth,
+                    IsRequired = x.FieldSetting.IsRequired,
+                    DefaultValue = x.FieldSetting.DefaultValue,
+                    PlaceholderText = x.FieldSetting.PlaceholderText,
+                    UploadTypes = x.FieldSetting.UploadTypes,
+                    FieldType = new FieldTypeDTO
+                    {
+                        Id = x.FieldSetting.FieldType.Id,
+                        ParentId = x.FieldSetting.FieldType.ParentId,
+                        Name = x.FieldSetting.FieldType.Name,
+                        ComponentName = x.FieldSetting.FieldType.ComponentName,
+                        Icon = x.FieldSetting.FieldType.Icon
+                    },
+                    FieldOptions = x.FieldSetting.FieldOptions.Select(y => new FieldTemplateOptionDTO
+                    {
+                        Key = y.Key,
+                        Value = y.Value,
+                    }).ToList()
+                }
+            }).ToList(),
+            WorkflowStageInstances = model.WorkflowStageInstances.Select(x => new WorkflowStageInstanceDTO
+            {
+                Id = x.Id,
+                StageName = x.StageName,
+                StageOrder = x.StageOrder,
+                StageType = x.StageType,
+                ApprovalType = x.ApprovalType,
+                TargetStageOrder = x.TargetStageOrder,
+                TargetStageType = x.TargetStageType,
+                WorkflowSubStageInstances = x.WorkflowSubStageInstances.Select(y => new WorkflowStageSubInstanceDTO
+                {
+                    Id = y.Id,
+                    SubStageName = y.SubStageName,
+                    ReviewLevel = y.ReviewLevel,
+                    ActionNumber = y.ActionNumber,
+                    EmailNotify = y.EmailNotify,
+                    TeamPlusNotify = y.TeamPlusNotify,
+                    Approvers = y.Approvers.Select(z => new ApproverInstanceDTO
+                    {
+                        DepartmentId = z.DepartmentId,
+                        DepartmentName = z.DepartmentName,
+                        PositionId = z.PositionId,
+                        PositionName = z.PositionName,
+                        EmployeeId = z.EmployeeId,
+                        EmployeeName = z.EmployeeName
+                    }).ToList(),
+                    ApprovalRules = y.ApprovalRules.Select(z => new ApprovalRuleDTO
+                    {
+                        FieldName = z.FieldName,
+                        Operator = z.Operator,
+                        LogicalOperator = z.LogicalOperator,
+                        Value = z.Value
+                    }).ToList(),
+                    FieldPermissions = y.FieldPermissions.Select(z => new FieldPermissionDTO
+                    {
+                        FieldName = z.FieldName,
+                        IsReadOnly = z.IsReadOnly,
+                        IsRequired = z.IsRequired
+                    }).ToList()
+                }).ToList()
+            }).ToList()
+        });
+    }
+
+    private async Task Save()
+    {
+        await TodoAsync(async () =>
+        {
+            await Store();
+            //RebuildGroups();
+            await Task.Delay(300);
+        }, successMessage: "儲存成功");
+    }
+
+    public async Task Previous()
+    {
+        await OnPrevious.InvokeAsync();
+    }
+
+    public async Task Cancel()
+    {
+        if (await js.SweetAlertConfirmAsync(title: "取消申請", message: "是否要取消此表單申請？", icon: "warning"))
+        {
+            await TodoAsync(async () =>
+            {
+                var user = await GetUserAsync();
+
+                await workflowClient.ReviewFormInstanceAsync(new CancelFormCommand
+                {
+                    FormInstanceId = FormInstanceId,
+                    Comment = "",
+                    ApproverId = user.GetId()
+                });
+
+                await OnCancel.InvokeAsync();
+            }, successMessage: "表單已取消");
+        }
+    }
+
+    public async Task Apply()
+    {
+        if (await js.SweetAlertConfirmAsync(title: "表單送出", message: "表單送出後將無法再進行編輯，是否要送出？", icon: "warning"))
+        {
+            await TodoAsync(async () =>
+            {
+                await Store();
+
+                var user = await GetUserAsync();
+
+                await workflowClient.ReviewFormInstanceAsync(new ApplyFormCommand
+                {
+                    FormInstanceId = FormInstanceId,
+                    Comment = comment,
+                    ApproverId = user.GetId()
+                });
+
+                await OnSubmit.InvokeAsync();
+            }, successMessage: "表單已送出申請");
+        }
+    }
+
+    class GroupView
+    {
+        public string Key { get; set; } = "";
+        public string Name { get; set; } = "";
+        public List<RowBlock> Blocks { get; set; } = new();
+    }
+
+    class RowBlock
+    {
+        public bool IsTable { get; set; }
+        public List<FieldInstanceModel> FlatFields { get; set; } = new();
+        public FieldInstanceModel? TableContainer { get; set; }
+        public List<FieldInstanceModel> TableColumns { get; set; } = new();
+    }
+}

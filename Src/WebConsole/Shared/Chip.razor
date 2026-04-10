@@ -1,0 +1,37 @@
+﻿<div class="@ChipClass @Class">
+    <span class="chip-text">
+        @if (!string.IsNullOrEmpty(Icon))
+        {
+            <i class="@Icon mr-2"></i>
+        }
+        @Title
+    </span>
+</div>
+
+@code {
+    // default | outlined | tonal
+    [Parameter] public string Variant { get; set; } = "default";
+    // primary | success | warning | error | info | neutral
+    [Parameter] public string Color { get; set; } = "neutral";
+    // 實色深底
+    [Parameter] public string Icon { get; set; } = null!;
+    [Parameter] public bool Solid { get; set; } = false;
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string Class { get; set; } = null!;
+
+    private string ChipClass => string.Join(" ",
+        "chip-container",
+        Variant switch { "outlined" => "chip-outlined", "tonal" => "chip-tonal", _ => "chip-default" },
+        Color switch
+        {
+            "primary" => "chip--primary",
+            "success" => "chip--success",
+            "warning" => "chip--warning",
+            "error" => "chip--error",
+            "danger" => "chip--error",
+            "info" => "chip--info",
+            _ => "chip--neutral"
+        },
+        Solid ? "is-solid" : null
+    );
+}

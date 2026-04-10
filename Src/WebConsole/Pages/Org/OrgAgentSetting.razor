@@ -1,0 +1,235 @@
+﻿@inject IWorkflowQueryExecutor queryExecutor
+@inject IWorkflowClient workflowClient
+@inherits SiteComponentBase
+@page "/Org/OrgAgentSetting"
+
+@if (showNewWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="60%" MaxHeight="95%">
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="@OnNewWindowClose" />
+        </WindowActions>
+        <WindowTitle>
+            <span>代理人設定</span>
+        </WindowTitle>
+        <WindowContent>
+            <OrgAgentSettingWindow OnSave="OnNewWindowSave" OnClose="OnNewWindowClose"></OrgAgentSettingWindow>
+        </WindowContent>
+    </TelerikWindow>
+}
+
+<Breadcrumb />
+<TelerikCard Class="shadow m-2">
+    <CardBody>
+        <h3><i class="fas fa-people-arrows mr-2"></i>代理人設定</h3>
+        <div class="d-flex align-items-end mt-2">
+            <TelerikFloatingLabel Text="關鍵字" Class="text-secondary">
+                <TelerikTextBox Class="mr-3" Width="500px" @bind-Value="query.Keyword" PlaceHolder="主要簽核人 / 代理人 ..."></TelerikTextBox>
+            </TelerikFloatingLabel>
+            <button class="btn btn-primary" @onclick="OnSearch"><i class="fas fa-search"></i>搜尋</button>
+        </div>
+        <div class="container-fluid mt-3">
+            <div class="d-flex justify-content-end">
+                <button class="btn btn-primary" @onclick="OnNewWindowOpen"><i class="fas fa-plus"></i>新增代理人</button>
+            </div>
+            <TelerikGrid Data="datas" Sortable="true" SortMode="@SortMode.Single" Pageable="true" PageSize=@pageSize Class="shadow mt-2">
+                <GridColumns>
+                    <GridColumn Field=@nameof(GridModel.Approver) Title="主要簽核人" Width="15%" TextAlign="@ColumnTextAlign.Center" />
+                    <GridColumn Field=@nameof(GridModel.Agent) Title="代理人" Width="15%" TextAlign="@ColumnTextAlign.Center" />
+                    <GridColumn Title="代理期間" Width="30%" TextAlign="@ColumnTextAlign.Center">
+                        <Template>
+                            @{
+                                var item = (GridModel)context;
+                                <span>@item.StartDate 至 @item.EndDate</span>
+                            }
+                        </Template>
+                    </GridColumn>
+                    <GridColumn Title="可簽核表單" Width="30%" TextAlign="@ColumnTextAlign.Center">
+                        <Template>
+                            @{
+                                var item = (GridModel)context;
+
+                                if (!item.FormTemplateIds.Any())
+                                {
+                                    <Chip Title="All" Solid="true" Color="success"></Chip>
+                                }
+                                else
+                                {
+                                    foreach (var formTemplate in formTemplates.Where(x => item.FormTemplateIds.Contains(x.Key)))
+                                    {
+                                        <Chip Title="@formTemplate.Value" Solid="true"></Chip>
+                                    }
+                                }
+                            }
+                        </Template>
+                    </GridColumn>
+                    <GridColumn Title="操作" Width="10%" TextAlign="@ColumnTextAlign.Center">
+                        <Template>
+                            @{
+                                var item = (GridModel)context;
+                                <button class="btn btn-sm btn-outline-danger" @onclick="e => OnDelete(item)"><i class="fas fa-trash text-danger"></i>刪除</button>
+                            }
+                        </Template>
+                    </GridColumn>
+                </GridColumns>
+                <NoDataTemplate>
+                    <div class="text-center py-4">
+                        <i class="fas fa-user-alt-slash fa-3x text-muted mb-3"></i>
+                        <h5 class="text-muted">無代理人</h5>
+                    </div>
+                </NoDataTemplate>
+            </TelerikGrid>
+        </div>
+    </CardBody>
+</TelerikCard>
+
+
+@code {
+    private List<KeyValuePair<string, string>> formTemplates = new List<KeyValuePair<string, string>>();
+    private QueryModel query = new QueryModel();
+    private List<GridModel> datas = new List<GridModel>();
+
+    private int pageSize = 10;
+    private bool showNewWindow;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await TodoAsync(async () =>
+        {
+            await LoadData();
+            await GetFormTemplates();
+            await Task.Delay(300);
+        }, showSucess: false);
+    }
+
+    private async Task LoadData()
+    {
+        var criteria = CriteriaFactory.Create(new
+        {
+            id = default(string)!,
+            reason = default(string)!,
+            startDate = default(DateTime)!,
+            endDate = default(DateTime)!,
+            formTemplateIdsJson = default(string)!,
+            crDate = default(DateTime)!,
+            status = default(int)!,
+            approver = new
+            {
+                id = default(string)!,
+                name = default(string)!,
+            },
+            agent = new
+            {
+                id = default(string)!,
+                name = default(string)!,
+            }
+        });
+
+        criteria.AddFilter(x => x.status == StatusType.Enable);
+
+        if (!string.IsNullOrEmpty(query.Keyword))
+        {
+            criteria.AddFilter(x => x.approver.name.Contains(query.Keyword) || x.agent.name.Contains(query.Keyword));
+        }
+
+        criteria.AddOrderBy(x => x.crDate, ascending: false);
+
+        var result = await queryExecutor.RunQueryAsync(criteria, "agentSetting");
+
+        if (result.Data is not null)
+        {
+            datas = result.Data.Select(x => new GridModel
+            {
+                Id = x.id,
+                Reason = x.reason,
+                FormTemplateIds = JsonConvert.DeserializeObject<List<string>>(x.formTemplateIdsJson) ?? new List<string>(),
+                Approver = x.approver.name,
+                Agent = x.agent.name,
+                StartDate = x.startDate.GetShortDateTime(),
+                EndDate = x.endDate.GetShortDateTime()
+            }).ToList();
+        }
+    }
+
+    private async Task GetFormTemplates()
+    {
+        var criteria = CriteriaFactory.Create(new
+        {
+            id = default(string)!,
+            formTemplateName = default(string)!,
+        });
+
+        var result = await queryExecutor.RunQueryAsync(criteria, "formTemplate");
+
+        if (result.Data is not null)
+        {
+            formTemplates = result.Data.Select(x => new KeyValuePair<string, string>(x.id, x.formTemplateName)).ToList();
+        }
+    }
+
+    private async Task OnSearch()
+    {
+        await TodoAsync(async () =>
+        {
+            await LoadData();
+
+            await Task.Delay(300);
+        }, showSucess: false);
+    }
+
+    private async Task OnDelete(GridModel item)
+    {
+        if (await js.SweetAlertConfirmAsync(title: "刪除代理人", message: "是否要刪除此筆代理人？", icon: "warning"))
+        {
+            await TodoAsync(async () =>
+            {
+                var user = await GetUserAsync();
+
+                await workflowClient.DeleteAgentSettingAsync(new DeleteAgentSettingCommand
+                {
+                    AgentSettingId = item.Id,
+                    UserId = user.GetId()
+                });
+
+                await LoadData();
+            }, successMessage: "刪除成功");
+        }
+    }
+
+    private void OnNewWindowOpen()
+    {
+        showNewWindow = true;
+    }
+
+    private async Task OnNewWindowSave()
+    {
+        await TodoAsync(async () =>
+        {
+            await LoadData();
+            this.showNewWindow = false;
+
+            await Task.Delay(300);
+        }, showSucess: false);
+    }
+
+    private void OnNewWindowClose()
+    {
+        this.showNewWindow = false;
+    }
+
+    class QueryModel
+    {
+        public string Keyword { get; set; } = null!;
+    }
+
+    class GridModel
+    {
+        public string Id { get; set; } = null!;
+        public string Agent { get; set; } = null!;
+        public string Approver { get; set; } = null!;
+        public string Reason { get; set; } = null!;
+        public List<string> FormTemplateIds { get; set; } = new List<string>();
+        public string StartDate { get; set; } = null!;
+        public string EndDate { get; set; } = null!;
+    }
+}

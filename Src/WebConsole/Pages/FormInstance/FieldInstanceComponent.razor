@@ -1,0 +1,134 @@
+﻿
+@inject IWorkflowQueryExecutor queryExecutor
+
+<style>
+    .tias-required-label .k-label::after {
+        content: " *";
+        color: red;
+    }
+</style>
+
+@if (Model.FieldSetting.GroupType == GroupType.Original && FieldPermission is not null)
+{
+    var classText = "w-100 text-secondary";
+
+    if (FieldPermission.IsRequired)
+    {
+        classText += " tias-required-label";
+    }
+
+    <TelerikFloatingLabel Text="@Model.Label" Class="@classText">
+        <DynamicComponent Type="@type" Parameters="@GetParameters()"></DynamicComponent>
+    </TelerikFloatingLabel>
+}
+else
+{
+    <DynamicComponent Type="@type" Parameters="@GetParameters()"></DynamicComponent>
+}
+
+@code {
+    private Type type = null!;
+    private Dictionary<string, object> parameter = new Dictionary<string, object>();
+
+    private FieldInstanceModel model = null!;
+
+    [Parameter]
+    public FieldInstanceModel Model
+    {
+        get => model;
+        set
+        {
+            if (this.model == value)
+                return;
+
+            this.model = value;
+            ModelChanged.InvokeAsync(value);
+        }
+    }
+
+    [Parameter]
+    public EventCallback<FieldInstanceModel> ModelChanged { get; set; }
+
+    [Parameter]
+    public FieldPermissionModel FieldPermission { get; set; } = null!;
+
+    [Parameter]
+    public bool IsReview { get; set; }
+
+    private static readonly Dictionary<string, Type> ComponentMap = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Tias_Textbox"] = typeof(Tias_Textbox),
+        ["Tias_Textarea"] = typeof(Tias_Textarea),
+        ["Tias_Email"] = typeof(Tias_Email),
+        ["Tias_Link"] = typeof(Tias_Link),
+        ["Tias_Password"] = typeof(Tias_Password),
+        ["Tias_Phone"] = typeof(Tias_Phone),
+        ["Tias_Number"] = typeof(Tias_Number),
+        ["Tias_Decimal"] = typeof(Tias_Decimal),
+        ["Tias_Selector"] = typeof(Tias_Selector),
+        ["Tias_MutiSelector"] = typeof(Tias_MutiSelector),
+        ["Tias_Date"] = typeof(Tias_Date),
+        ["Tias_Time"] = typeof(Tias_Time),
+        ["Tias_DateTime"] = typeof(Tias_DateTime),
+        ["Tias_Radiobox"] = typeof(Tias_Radiobox),
+        ["Tias_Checkbox"] = typeof(Tias_Checkbox),
+        ["Tias_FileUpload"] = typeof(Tias_FileUpload),
+        ["Tias_DateTextbox"] = typeof(Tias_DateTextbox),
+        ["Tias_Switch"] = typeof(Tias_Switch),
+    };
+
+    protected override void OnInitialized()
+    {
+        type = ComponentMap[Model.FieldSetting.FieldType.ComponentName];
+    }
+
+    private void OnValueChanged(string newValue)
+    {
+        Model.Value = newValue;
+    }
+
+    private Dictionary<string, object> GetParameters()
+    {
+        Dictionary<string, object> parameter = new Dictionary<string, object>();
+
+        parameter["Label"] = Model.Label;
+        parameter["IsReview"] = IsReview;
+        parameter["Name"] = Model.Name;
+        parameter["Value"] = Model.Value;
+        parameter["ValueChanged"] = EventCallback.Factory.Create<string>(this, OnValueChanged);
+
+        if (FieldPermission is not null)
+        {
+            parameter["FieldPermission"] = FieldPermission;
+        }
+
+        if (Model.FieldSetting.FieldWidth.HasValue)
+        {
+            parameter["Width"] = Model.FieldSetting.FieldWidth.Value.ToString() + "px";
+        }
+
+        if (!string.IsNullOrEmpty(Model.FieldSetting.DefaultValue))
+        {
+            parameter["DefaultValue"] = Model.FieldSetting.DefaultValue;
+        }
+
+        if (!string.IsNullOrEmpty(Model.FieldSetting.PlaceholderText))
+        {
+            parameter["PlaceholderText"] = Model.FieldSetting.PlaceholderText;
+        }
+
+        if (Model.FieldSetting.FieldOptions.Any())
+        {
+            parameter["Options"] = Model.FieldSetting.FieldOptions;
+        }
+
+        if (Model.FieldSetting.UploadTypes.Any())
+        {
+            parameter["UploadTypes"] = Model.FieldSetting.UploadTypes;
+        }
+
+        return parameter;
+    }
+
+}
+

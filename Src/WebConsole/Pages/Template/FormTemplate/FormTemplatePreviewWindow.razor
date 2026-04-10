@@ -1,0 +1,176 @@
+﻿@using WebConsole.Pages.Template.FieldTemplate
+@inherits SiteComponentBase
+@inject IWorkflowQueryExecutor queryExecutor
+
+<TelerikCard Class="shadow">
+    <CardBody>
+        @if (isLoading)
+        {
+            <div class="p-4 text-muted">載入中…</div>   @* 或 Telerik Skeleton/Loader *@
+        }
+        else
+        {
+            <div class="row form-group">
+                <div class="col-12">
+                    <h4><i class="fas fa-info-circle"></i>表單資訊</h4>
+                </div>
+            </div>
+            <div class="row form-group">
+                <div class="col-3">
+                    <SmallText>模板名稱</SmallText>
+                    <br />
+                    <span>@(model.FormTemplateName ?? "")</span>
+                </div>
+                <div class="col-3">
+                    <SmallText>部門單位</SmallText>
+                    <br />
+                    <Chip Color="info" Title="@departmentName"></Chip>
+                </div>
+                <div class="col-3">
+                    <SmallText>版本</SmallText>
+                    <br />
+                    <span>@model.Version</span>
+                </div>
+                <div class="col-3">
+                    <SmallText>狀態</SmallText>
+                    <br />
+                    <Chip Title="@(DescriptionExtensions.GetDescriptionText<StatusType>(model.Status!.Value))"
+                          Color="@StatusExtensions.GetChipColor(model.Status!.Value)"></Chip>
+                </div>
+            </div>
+            <div class="row form-group">
+                <div class="col-12">
+                    <SmallText>描述</SmallText>
+                    <br />
+                    <span>@model.Description</span>
+                </div>
+            </div>
+        }
+
+        
+    </CardBody>
+</TelerikCard>
+<TelerikCard Class="shadow mt-3">
+    <CardBody>
+        @if (isLoading)
+        {
+            <div class="p-4 text-muted">載入中…</div>
+        }
+        else
+        {
+            <div class="row form-group">
+                <div class="col-12">
+                    <h4><i class="fas fa-copy mr-2"></i>模板結構</h4>
+                </div>
+            </div>
+            @if (model.FieldGroups.Any())
+            {
+                foreach (var fieldGroup in model.FieldGroups.OrderBy(x => x.GroupSort))
+                {
+                    <div class="m-2">
+                        <h5 class="font-weight-bold form-group">@fieldGroup.GroupName</h5>
+                        @if (fieldGroup.GroupType == 2)
+                        {
+                            <Tias_Table Model="fieldGroup"></Tias_Table>
+                        }
+                        else
+                        {
+                            @foreach (var group in fieldGroup.FieldTemplates.OrderBy(x => x.Sort).GroupBy(x => x.Row))
+                            {
+                                <div class="row form-group">
+                                    @foreach (var item in group.OrderBy(x => x.Sort))
+                                    {
+                                        <div class="col-@item.ColumnWidth">
+                                            @if (fieldGroup.GroupType == 3)
+                                            {
+                                                <FieldComponent Model="@item"></FieldComponent>
+                                            }
+                                            else
+                                            {
+                                                <TelerikFloatingLabel Text="@item.Label" Class="w-100 text-secondary">
+                                                    <FieldComponent Model="@item"></FieldComponent>
+                                                </TelerikFloatingLabel>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        }
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="d-flex w-100">
+                    <Banner Theme="warning" FullWidth="true">
+                        尚無欄位，請使用「欄位設計」功能來配置表單欄位和佈局
+                    </Banner>
+                </div>
+            }
+        }
+    </CardBody>
+</TelerikCard>
+
+@code {
+    private FormTemplateModel model = new FormTemplateModel();
+
+    private string departmentName = null!;
+
+    private bool isLoading = true;
+
+    [Parameter]
+    public string FormTemplateId { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        await TodoAsync(async () =>
+        {
+            var criteria = CriteriaFactory.Create(new
+            {
+                id = default(string)!,
+                formTemplateName = default(string)!,
+                description = default(string)!,
+                status = default(int)!,
+                fieldJson = default(string?),
+                version = default(string)!,
+                department = new
+                {
+                    id = default(string)!,
+                    departmentName = default(string)!,
+                }
+            });
+
+            criteria.AddFilter(x => x.id == FormTemplateId);
+
+            var result = await queryExecutor.RunQueryAsync(criteria, "formTemplate");
+
+            if (result.Data is not null)
+            {
+                var data = result.Data.First();
+
+                model = new FormTemplateModel
+                {
+                    Id = data.id,
+                    FormTemplateName = data.formTemplateName,
+                    Description = data.description,
+                    Version = data.version,
+                    Status = data.status,
+                    DepartmentId = data.department.id,
+                    FieldGroups = string.IsNullOrEmpty(data.fieldJson) ? new List<FieldGroupModel>() : JsonConvert.DeserializeObject<List<FieldGroupModel>>(data.fieldJson) ?? new List<FieldGroupModel>()
+                };
+
+                departmentName = data.department.departmentName;
+            }
+
+            isLoading = false;
+        }, showSucess: false);
+    }
+}

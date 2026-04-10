@@ -1,0 +1,72 @@
+﻿@inherits TiasFieldComponentBase
+
+<TelerikDateTimePicker @bind-Value="@valueAsDatetime"
+                       Id="@Id"
+                       Format="MM/dd/yyyy hh:mm tt"
+                       Class="@Class"
+                       Min="@Min"
+                       Max="@Max"
+                       TabIndex="@TabIndex"
+                       FillMode="outline"
+                       Width="@Width">
+</TelerikDateTimePicker>
+
+@if (CurrentEditContext is not null && !valueAsDatetime.HasValue)
+{
+    @foreach (var message in CurrentEditContext.GetValidationMessages(_fieldIdentifier))
+    {
+        <div class="text-danger">@message</div>
+    }
+}
+
+@code {
+    private DateTime? valueAsDatetime
+    {
+        get => FormatValueAsString(Value);
+        set
+        {
+            // 回傳給父層：把 DateTime? 轉回 string（或 null）
+            var outString = ParseValueFromString(value);
+
+            if (Value == outString) return;
+
+            Value = outString;
+            _ = ValueChanged.InvokeAsync(outString);
+        }
+    }
+
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }  // ← 建議允許 null
+    [Parameter] public string Id { get; set; } = null!;
+    [Parameter] public int? TabIndex { get; set; }
+    [Parameter] public string Width { get; set; } = null!;
+    [Parameter] public string Class { get; set; } = null!;
+    [Parameter] public string Label { get; set; } = null!;
+    [Parameter] public DateTime Min { get; set; } = DateTime.MinValue;
+    [Parameter] public DateTime Max { get; set; } = DateTime.MaxValue;
+    [Parameter] public bool IsReview { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (IsReview)
+        {
+            if (FieldPermission is not null && FieldPermission.IsReadOnly)
+            {
+                Class += FieldPermission is null ? "" : "readonly-style";
+            }
+        }
+        else
+        {
+            Class += "readonly-style";
+        }
+    }
+
+    private static DateTime? FormatValueAsString(string? value)
+        => DateTime.TryParse(value, out var dt) ? dt : (DateTime?)null;
+
+    private static string? ParseValueFromString(DateTime? value)
+        => value.HasValue ? value.Value.ToString("yyyy-MM-dd HH:mm:ss") : null; // 想要別的格式可調
+
+    protected override void OnValidate()
+    { }
+}

@@ -1,0 +1,85 @@
+﻿@inherits TiasFieldComponentBase
+
+<TelerikMultiSelect @bind-Value="@valueProxy"
+                    Data="@Options"
+                    ValueField="Value"
+                    TextField="Name"
+                    Width="@Width"
+                    Class="@Class"
+                    Filterable="@Filterable"
+                    FillMode="outline"
+                    TabIndex="@TabIndex">
+</TelerikMultiSelect>
+@if (CurrentEditContext is not null && !valueProxy.Any())
+{
+    @foreach (var message in CurrentEditContext.GetValidationMessages(_fieldIdentifier))
+    {
+        <div class="text-danger">@message</div>
+    }
+}
+
+@code {
+    private bool enabled;
+    private List<string> valueProxy
+    {
+        get => FormatValueAsString(this.Value);
+        set
+        {
+            var outValue = ParseValueFromString(value);
+
+            if (Value == outValue) return;
+
+            Value = outValue;
+            _ = ValueChanged.InvokeAsync(outValue);
+        }
+    }
+
+    [Parameter]
+    public string? Value { get; set; }
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+    [Parameter]
+    public List<FieldOptionModel> Options { get; set; } = new List<FieldOptionModel>();
+    [Parameter]
+    public int? TabIndex { get; set; }
+    [Parameter]
+    public string Width { get; set; } = null!;
+    [Parameter]
+    public string Class { get; set; } = null!;
+    [Parameter]
+    public bool Filterable { get; set; }
+    [Parameter]
+    public string Label { get; set; } = null!;
+    [Parameter]
+    public bool IsReview { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (IsReview)
+        {
+            if (FieldPermission is not null && FieldPermission.IsReadOnly)
+            {
+                Class += FieldPermission is null ? "" : "readonly-style";
+            }
+        }
+        else
+        {
+            Class += "readonly-style";
+        }
+    }
+
+    private List<string> FormatValueAsString(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return new List<string>();
+
+        return JsonConvert.DeserializeObject<List<string>>(value) ?? new List<string>();
+    }
+
+    private string? ParseValueFromString(List<string> value)
+    {
+        return JsonConvert.SerializeObject(value);
+    }
+
+    protected override void OnValidate()
+    { }
+}

@@ -1,0 +1,140 @@
+﻿@inherits TiasFieldComponentBase
+
+<TelerikGrid Data="@rowFieldDic" Sortable="false" Pageable="false" Class="shadow">
+    <GridToolBar>
+        <TelerikButton ButtonType="ButtonType.Button" ThemeColor="primary" OnClick="OnNewRow">新增</TelerikButton>
+    </GridToolBar>
+    <GridColumns>
+        <GridCommandColumn Title="操作" Width="60px">
+            @{
+                var item = (Dictionary<int, Dictionary<int, (int? FieldWidth, string Label)>>)context;
+                <div class="d-flex justify-content-center">
+                    <GridCommandButton Icon="delete" Enabled="item.First().Key != 1" OnClick="OnDeleteRow"></GridCommandButton>
+                </div>
+            }
+        </GridCommandColumn>
+        <GridColumn Title="項次" Width="50px" TextAlign="@ColumnTextAlign.Center" Sortable="false">
+            <Template>
+                @{
+                    var item = (Dictionary<int, Dictionary<int, (int? FieldWidth, string Label)>>)context;
+
+                    <label>@item.First().Key</label>
+                }
+            </Template>
+        </GridColumn>
+        @foreach (var fieldSettingDics in rowFieldDic.First().Values.ToList())
+        {
+            foreach (var dic in fieldSettingDics)
+            {
+                <GridColumn Title="@dic.Value.Label" Width="@(dic.Value.FieldWidth.HasValue ? $"{dic.Value.FieldWidth + 20}px" : "100%")" TextAlign="@ColumnTextAlign.Center" Sortable="false">
+                    <Template>
+                        @{
+                            var item = (Dictionary<int, Dictionary<int, (int? FieldWidth, string Label)>>)context;
+
+                            var fieldTemplate = Model.FieldTemplates
+                            .Where(x => x.Row == item.First().Key && x.Sort == dic.Key)
+                            .First();
+
+                            <FieldComponent @bind-Model="fieldTemplate" IsReview="@IsReview"></FieldComponent>
+                        }
+                    </Template>
+                </GridColumn>
+            }
+        }
+    </GridColumns>
+    <NoDataTemplate>
+        <strong>無 資 料</strong>
+    </NoDataTemplate>
+</TelerikGrid>
+
+@code {
+    private List<Dictionary<int, Dictionary<int, (int? FieldWidth, string Label)>>> rowFieldDic = new List<Dictionary<int, Dictionary<int, (int? FieldWidth, string Label)>>>();
+
+    private FieldGroupModel model = new FieldGroupModel();
+
+    [Parameter]
+    public FieldGroupModel Model
+    {
+        get => model;
+        set
+        {
+            if (this.model == value)
+                return;
+
+            this.model = value;
+            ModelChanged.InvokeAsync(value);
+        }
+    }
+
+    [Parameter]
+    public EventCallback<FieldGroupModel> ModelChanged { get; set; }
+
+    [Parameter] public bool IsReview { get; set; }
+
+    [Parameter] public string Class { get; set; } = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        LoadData();
+    }
+
+    private void LoadData()
+    {
+        rowFieldDic = Model.FieldTemplates
+            .OrderBy(x => x.Sort)
+            .GroupBy(x => x.Row)
+            .Select(g => new Dictionary<int, Dictionary<int, (int? FieldWidth, string Label)>>
+            {
+                [g.Key] = g.ToDictionary(
+                    x => x.Sort,
+                    x => (x.FieldWidth, x.Label)
+                )
+            })
+            .ToList();
+    }
+
+    private void OnNewRow()
+    {
+        var newRow = Model.FieldTemplates.Max(x => x.Row) + 1;
+
+        foreach (var item in Model.FieldTemplates.GroupBy(x => x.Row).First())
+        {
+            Model.FieldTemplates.Add(new FieldTemplateModel
+            {
+                Label = item.Label,
+                Name = item.Name,
+                Row = newRow,
+                Sort = item.Sort,
+                FieldOptions = item.FieldOptions,
+                FieldType = item.FieldType,
+                ColumnWidth = item.ColumnWidth,
+                FieldWidth = item.FieldWidth,
+                DefaultValue = item.DefaultValue,
+                PlaceholderText = item.PlaceholderText
+            });
+        }
+
+        LoadData();
+    }
+
+    private void OnDeleteRow(GridCommandEventArgs args)
+    {
+        var groups = Model.FieldTemplates
+            .GroupBy(x => x.Row)
+            .OrderBy(x => x.Key)
+            .Last();
+
+        if (groups.Key > 1)
+        {
+            Model.FieldTemplates.RemoveAll(x => x.Row == groups.Key);
+        }
+
+        LoadData();
+    }
+
+    protected override void OnValidate()
+    {
+        
+    }
+}
+

@@ -1,0 +1,581 @@
+﻿@using System.ComponentModel.DataAnnotations
+@inherits SiteComponentBase
+@inject IWorkflowQueryExecutor queryExecutor
+@inject IWorkflowClient workflowClient
+
+<style>
+    .review-history
+    {
+        max-height: 800px;
+        overflow-y: auto;
+    }
+        .review-history .review-comment {
+        min-height: 30px;
+        background-color: #e9ecef;
+            word-break: break-all;
+    }
+</style>
+
+<div class="row form-group">
+    <div class="col-9">
+        <div class="border border-2 border-dark">
+            <div class="d-flex form-group m-2">
+                <h4 class="font-weight-bold"><i class="fas fa-info-circle mr-2"></i>表單資訊</h4>
+            </div>
+            <div class="row form-group m-3">
+                <div class="col-3">
+                    <div class="d-flex flex-column">
+                        <label>表單編號</label>
+                        @model.FormNo
+                    </div>
+                </div>
+                <div class="col-3">
+                    <div class="d-flex flex-column">
+                        <label>申請人</label>
+                        @model.Applicant
+                    </div>
+                </div>
+                <div class="col-3">
+                    <div class="d-flex flex-column">
+                        <label>表單所屬部門</label>
+                        @model.DepartmentName
+                    </div>
+                </div>
+                <div class="col-3">
+                    <div class="d-flex flex-column">
+                        <label>發起時間</label>
+                        @model.CRDate
+                    </div>
+                </div>
+            </div>
+            <div class="row form-group m-3">
+                <div class="col-3">
+                    <div class="d-flex flex-column">
+                        <label>當前關卡</label>
+                        @currentStageName
+                    </div>
+                </div>
+                <div class="col-3">
+                    <div class="d-flex flex-column">
+                        <label>當前關卡簽核對象</label>
+                        @currentApprover
+                    </div>
+                </div>
+                <div class="col-3">
+                    <div class="d-flex flex-column">
+                        <label>下個關卡</label>
+                        @nextStageName
+                    </div>
+                </div>
+                <div class="col-3">
+                    <div class="d-flex flex-column">
+                        <label>下個關卡簽核對象</label>
+                        @nextApprover
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="border border-2 border-dark mt-2">
+            <EditForm EditContext="@formEditContext" OnValidSubmit="OnValidSubmit">
+                <div class="d-flex justify-content-between form-group m-2">
+                    <h4 class="font-weight-bold"><i class="fas fa-folder-open mr-2"></i>表單內容</h4>
+                    <div class="d-flex">
+                        @if (IsReview)
+                        {
+                            <button type="submit" class="btn btn-primary mr-2">
+                                <i class="fas fa-save mr-2"></i>儲存
+                            </button>
+                        }
+                        <button type="button" class="btn btn-light border border-1 border-dark mr-2" @onclick="Cancel">
+                            <i class="fas fa-undo-alt mr-2"></i>回上一頁
+                        </button>
+                    </div>
+                </div>
+                @foreach (var group in model.FieldInstances.GroupBy(x => new { x.FieldSetting.GroupSort, x.FieldSetting.GroupType, x.FieldSetting.GroupName }))
+                {
+                    <div class="m-2" @key="group.Key">
+                        <div class="d-flex form-group">
+                            <h5 class="font-weight-bold">@group.Key.GroupName</h5>
+                        </div>
+                        @if (group.Key.GroupType == GroupType.Table)
+                        {
+                            <Tias_Table_Instance Model="group.ToList()"
+                                                 IsReview="@IsReview"
+                                                 FieldPermissions="@fieldPermissions"
+                                                 StageOrder="@model.StageOrder" />
+                        }
+                        else
+                        {
+                            @foreach (var rowGroup in group.OrderBy(x => x.FieldSetting.Sort).GroupBy(x => x.FieldSetting.Row))
+                            {
+                                <div class="row form-group">
+                                    @foreach (var item in rowGroup)
+                                    {
+                                        var fieldPermission = fieldPermissions is null ? new FieldPermissionModel() : fieldPermissions.FirstOrDefault(x => x.FieldName == item.Name);
+
+                                        <div class="col-@item.FieldSetting.ColumnWidth" @key="item.Name">
+                                            <FieldInstanceComponent FieldPermission="@fieldPermission" IsReview="@IsReview" Model="item" />
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        }
+                    </div>
+                }
+            </EditForm>
+        </div>
+    </div>
+    <div class="col-3">
+        @if (IsReview)
+        {
+            <div class="border border-2 border-dark">
+                <div class="d-flex form-group m-2">
+                    <h4 class="font-weight-bold">簽核資訊</h4>
+                </div>
+                <EditForm Model="reviewAction" OnValidSubmit="@HandleValidSubmit">
+                    <DataAnnotationsValidator />
+                    <div class="d-flex justify-content-center">
+                        <TelerikFloatingLabel Text="簽核動作" Class="w-100 text-secondary m-2">
+                            <TelerikDropDownList Data="@actionTypes"
+                                                 @bind-Value="@reviewAction.ActionTypeNumber"
+                                                 Filterable="true"
+                                                 Size="lg"
+                                                 FillMode="solid"
+                                                 Rounded="lg"
+                                                 ValueField="Key"
+                                                 TextField="Value"
+                                                 DefaultText="請選擇">
+                            </TelerikDropDownList>
+                        </TelerikFloatingLabel>
+                    </div>
+                    <div class="d-flex ml-2">
+                        <TelerikValidationMessage For="@(() => reviewAction.ActionTypeNumber)" />
+                        <TelerikValidationTooltip For="@(() => reviewAction.ActionTypeNumber)" TargetSelector="#ActionTypeNumber" />
+                    </div>
+
+                    @if (reviewAction.ActionTypeNumber == (int)ActionType.Return)
+                    {
+                        <div class="d-flex justify-content-center">
+                            <TelerikFloatingLabel Text="退回類型" Class="w-100 text-secondary m-2">
+                                <TelerikDropDownList Data="@returnTypes"
+                                                     @bind-Value="@reviewAction.ReturnType"
+                                                     Filterable="true"
+                                                     Size="lg"
+                                                     FillMode="solid"
+                                                     Rounded="lg"
+                                                     ValueField="Key"
+                                                     TextField="Value">
+                                </TelerikDropDownList>
+                            </TelerikFloatingLabel>
+                        </div>
+                        <div class="d-flex ml-2">
+                            <TelerikValidationMessage For="@(() => reviewAction.ReturnType)" />
+                            <TelerikValidationTooltip For="@(() => reviewAction.ReturnType)" TargetSelector="#ReturnType" />
+                        </div>
+                    }
+                    <div class="d-flex justify-content-center">
+                        <TelerikFloatingLabel Text="簽核意見" Class="w-100 text-secondary m-2">
+                            <TelerikTextArea @bind-Value="reviewAction.Comment" AutoSize="true" Width="100%"></TelerikTextArea>
+                        </TelerikFloatingLabel>
+                    </div>
+                    <div class="d-flex ml-2">
+                        <TelerikValidationMessage For="@(() => reviewAction.Comment)" />
+                        <TelerikValidationTooltip For="@(() => reviewAction.Comment)" TargetSelector="#Comment" />
+                    </div>
+                    @if (reviewAction.ActionTypeNumber.HasValue)
+                    {
+                        var item = ActionTypeExtensions.GetDatas((int)reviewAction.ActionTypeNumber.Value).First();
+
+                        <div class="d-flex justify-content-center m-2">
+                            <button type="submit" class="btn btn-@item.Color w-100">
+                                <i class="@item.Icon mr-2"></i>@item.Title
+                            </button>
+                        </div>
+                    }
+                </EditForm>
+            </div>
+        }
+        <div class="border border-2 border-dark mt-2 review-history">
+            <div class="d-flex form-group m-2">
+                <h4 class="font-weight-bold"><i class="fas fa-history mr-2"></i>簽核歷程</h4>
+            </div>
+            @foreach (var item in model.WorkflowStageHistorys.OrderByDescending(x => x.CRDate))
+            {
+                <div class="m-2">
+                    <div class="border-1 border border-secondary rounded-lg w-100">
+                        <div class="d-flex justify-content-between align-items-center m-2">
+                            <span class="font-weight-bold">@item.StageName</span>
+                            <Chip Title="@item.ActionName" Solid="true"></Chip>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-end m-2">
+                            <span><i class="far fa-user-circle mr-2"></i>@item.Approver.EmployeeName</span>
+                            <span><i class="far fa-clock mr-2"></i>@item.CRDate</span>
+                        </div>
+                        <div class="m-2 review-comment">
+                            <span>@item.Comment</span>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+
+
+@code {
+    private List<KeyValuePair<int, string>> returnTypes = new List<KeyValuePair<int, string>>
+    {
+        new KeyValuePair<int, string>(1, "退回上一關"),
+        new KeyValuePair<int, string>(2, "退回承辦人"),
+    };
+
+    private FormInstanceModel model = new();
+    private EditContext? formEditContext;
+    private List<KeyValuePair<int, string>> actionTypes = new();
+    private List<FieldPermissionModel>? fieldPermissions;
+    private ReivewModel reviewAction = new();
+    private string currentStageName = null!;
+    private string currentApprover = null!;
+    private string nextStageName = null!;
+    private string nextApprover = null!;
+    private string subStageId = null!;
+
+    [Parameter] public string FormInstanceId { get; set; } = null!;
+    [Parameter] public bool IsReview { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public EventCallback OnReview { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        formEditContext = new EditContext(model);
+
+        await TodoAsync(async () =>
+        {
+            var criteria = CriteriaFactory.Create(new
+            {
+                id = default(string)!,
+                formNo = default(string)!,
+                formName = default(string)!,
+                description = default(string)!,
+                version = default(string)!,
+                stageOrder = default(int)!,
+                crDate = default(DateTime)!,
+                crUser = new { id = default(string)!, name = default(string)! },
+                department = new { id = default(string)!, departmentName = default(string)! },
+                fieldInstances = new[] 
+                { 
+                    new 
+                    { 
+                        label = default(string)!,
+                        name = default(string)!,
+                        value = default(string)!,
+                        fieldSettingJson = default(string)! 
+                    } 
+                },
+                workflowStageInstances = new[]
+                {
+                    new
+                    {
+                        id = default(string)!,
+                        stageName = default(string)!,
+                        stageOrder = default(int)!,
+                        stageType = default(string)!,
+                        targetStageType = default(string)!,
+                        targetStageOrder = default(int)!,
+                        workflowSubStageInstances = new[]
+                        {
+                            new
+                            {
+                                id = default(string)!,
+                                subStageName = default(string)!,
+                                reviewLevel = default(int)!,
+                                reviewStatus = default(int)!,
+                                actionNumber = default(int)!,
+                                emailNotify = default(bool)!,
+                                teamPlusNotify = default(bool)!,
+                                approversJson = default(string)!,
+                                approvalRulesJson = default(string)!,
+                                fieldPermissionsJson = default(string)!,
+                            }
+                        }
+                    },
+                },
+                workflowStageHistorys = new[]
+                {
+                    new
+                    {
+                        stageName = default(string)!,
+                        actionName = default(string)!,
+                        comment = default(string)!,
+                        approverJson = default(string)!,
+                        crDate = default(DateTime)!
+                    }
+                }
+            });
+
+            criteria.AddFilter(x => x.id == FormInstanceId);
+
+            var result = await queryExecutor.RunQueryAsync(criteria, "formInstance");
+
+            if (result.Data is not null)
+            {
+                model = result.Data.Select(x => new FormInstanceModel
+                {
+                    Id = x.id,
+                    FormName = x.formName,
+                    FormNo = x.formNo,
+                    Description = x.description,
+                    Applicant = x.crUser.name,
+                    Version = x.version,
+                    StageOrder = x.stageOrder,
+                    DepartmentName = x.department.departmentName,
+                    CRDate = x.crDate.GetShortDateTime(),
+                    FieldInstances = x.fieldInstances.Select(y => new FieldInstanceModel
+                    {
+                        Label = y.label,
+                        Name = y.name,
+                        Value = y.value,
+                        FieldSetting = JsonConvert.DeserializeObject<FieldSettingsModel>(y.fieldSettingJson) ?? new FieldSettingsModel()
+                    }).ToList(),
+                    WorkflowStageInstances = x.workflowStageInstances.Select(y => new WorkflowStageInstanceModel
+                    {
+                        Id = y.id,
+                        StageName = y.stageName,
+                        StageOrder = y.stageOrder,
+                        StageType = y.stageType,
+                        TargetStageOrder = y.targetStageOrder,
+                        TargetStageType = y.targetStageType,
+                        WorkflowSubStageInstances = y.workflowSubStageInstances.Select(z => new WorkflowSubStageInstanceModel
+                        {
+                            Id = z.id,
+                            SubStageName = z.subStageName,
+                            ReviewLevel = z.reviewLevel,
+                            ReviewStatus = z.reviewStatus,
+                            ActionNumber = z.actionNumber,
+                            EmailNotify = z.emailNotify,
+                            TeamPlusNotify = z.teamPlusNotify,
+                            ApprovalRules = JsonConvert.DeserializeObject<List<ApprovalRuleModel>>(z.approvalRulesJson) ?? new List<ApprovalRuleModel>(),
+                            Approvers = JsonConvert.DeserializeObject<List<ApproverInstanceModel>>(z.approversJson) ?? new List<ApproverInstanceModel>(),
+                            FieldPermissions = JsonConvert.DeserializeObject<List<FieldPermissionModel>>(z.fieldPermissionsJson) ?? new List<FieldPermissionModel>(),
+                        }).ToList()
+                    }).ToList(),
+                    WorkflowStageHistorys = x.workflowStageHistorys.Select(j => new WorkflowStageHistoryModel
+                    {
+                        StageName = j.stageName,
+                        ActionName = j.actionName,
+                        Comment = j.comment,
+                        CRDate = j.crDate.GetShortDateTime(),
+                        Approver = JsonConvert.DeserializeObject<ApproverInstanceModel>(j.approverJson) ?? new ApproverInstanceModel()
+                    }).ToList()
+                }).First();
+
+                var currentStage = model.WorkflowStageInstances.FirstOrDefault(x => x.StageOrder == model.StageOrder);
+
+                if (currentStage is null)
+                {
+                    currentStageName = DescriptionExtensions.GetDescriptionText<StageOrderType>(model.StageOrder);
+                }
+                else
+                {
+                    var currentSubStage = currentStage.WorkflowSubStageInstances
+                        .Where(x => x.ReviewStatus == (int)ReviewStatusType.Pending)
+                        .OrderBy(x => x.ReviewLevel)
+                        .First();
+
+                    var nextSubStage = currentStage.WorkflowSubStageInstances
+                        .Where(x => x.ReviewStatus == (int)ReviewStatusType.Pending && x.ReviewLevel > currentSubStage.ReviewLevel)
+                        .OrderBy(x => x.ReviewLevel)
+                        .FirstOrDefault();
+
+                    subStageId = currentSubStage.Id;
+                    fieldPermissions = currentSubStage.FieldPermissions;
+                    currentStageName = $"{currentStage.StageName}-{currentSubStage.SubStageName}";
+                    currentApprover = string.Join("、", currentSubStage.Approvers.Select(x=> x.EmployeeName));
+
+                    if (nextSubStage is null)
+                    {
+                        var nextStage = model.WorkflowStageInstances.FirstOrDefault(x => x.StageOrder > currentStage.StageOrder);
+
+                        if (nextStage is not null)
+                        {
+                            nextStageName = $"前往{nextStage.StageName}關卡";
+                        }
+                        else
+                        {
+                            nextStageName = "結案";
+                        }
+                    }
+                    else
+                    {
+                        nextStageName = $"{currentStage.StageName}-{nextSubStage.SubStageName}";
+                        nextApprover = string.Join("、", nextSubStage.Approvers.Select(x => x.EmployeeName));
+                    }
+
+                    actionTypes = ActionTypeExtensions.GetDatas(currentSubStage.ActionNumber)
+                        .Select(x => new KeyValuePair<int, string>(x.Value, x.Title))
+                        .ToList();
+                }
+
+                formEditContext = new EditContext(model);
+            }
+        }, showSucess: false);
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        if (reviewAction.ActionTypeNumber.HasValue && reviewAction.ActionTypeNumber.Value == (int)ActionType.Submit)
+        {
+            if (formEditContext is not null && !formEditContext.Validate())
+            {
+                await js.SweetAlertAsync(message: "尚有必填欄位！", icon: "warning");
+                return;
+            }
+        }
+
+        var actionName = ActionTypeExtensions.GetTitle((ActionType)reviewAction.ActionTypeNumber!);
+
+        if (await (js.SweetAlertConfirmAsync(title: actionName, message: $"如有修改資料請先儲存後再進行簽核!", icon: "warning")))
+        {
+            await TodoAsync(async () =>
+            {
+                var user = await GetUserAsync();
+
+                switch (reviewAction.ActionTypeNumber)
+                {
+                    case 1:
+                        await workflowClient.ReviewFormInstanceAsync(new ApproveFormCommand
+                        {
+                            FormInstanceId = this.FormInstanceId,
+                            ApproverId = user.GetId(),
+                            Comment = reviewAction.Comment,
+                            SubStageId = subStageId
+                        });
+                        break;
+                    case 2:
+                        await workflowClient.ReviewFormInstanceAsync(new ReturnFormCommand
+                        {
+                            FormInstanceId = this.FormInstanceId,
+                            ApproverId = user.GetId(),
+                            ReturnType = reviewAction.ReturnType,
+                            Comment = reviewAction.Comment,
+                            SubStageId = this.subStageId
+                        });
+                        break;
+                    case 4:
+                        await workflowClient.ReviewFormInstanceAsync(new RejectFormCommand
+                        {
+                            FormInstanceId = this.FormInstanceId,
+                            ApproverId = user.GetId(),
+                            Comment = reviewAction.Comment,
+                            SubStageId = this.subStageId
+                        });
+                        break;
+                    default:
+                        break;
+                }
+
+                await OnReview.InvokeAsync();
+            }, successMessage: $"表單已{actionName}");
+        }
+    }
+
+    private async Task Cancel()
+    {
+        await OnCancel.InvokeAsync();
+    }
+
+    private async Task OnValidSubmit()
+    {
+        await TodoAsync(async () =>
+        {
+            var user = await GetUserAsync();
+
+            await workflowClient.EditFormInstanceAsync(new EditFormInstanceCommand
+            {
+                FormInstanceId = this.FormInstanceId,
+                MdUserId = user.GetId(),
+                FieldInstances = model.FieldInstances.Select(x => new FieldInstanceDTO
+                {
+                    Id = x.Id,
+                    Label = x.Label,
+                    Name = x.Name,
+                    Value = x.Value,
+                    FieldSetting = new FieldSettingsDTO
+                    {
+                        GroupName = x.FieldSetting.GroupName,
+                        GroupSort = x.FieldSetting.GroupSort,
+                        GroupType = (int)x.FieldSetting.GroupType,
+                        Sort = x.FieldSetting.Sort,
+                        Row = x.FieldSetting.Row,
+                        ColumnWidth = x.FieldSetting.ColumnWidth,
+                        FieldWidth = x.FieldSetting.FieldWidth,
+                        IsRequired = x.FieldSetting.IsRequired,
+                        DefaultValue = x.FieldSetting.DefaultValue,
+                        PlaceholderText = x.FieldSetting.PlaceholderText,
+                        UploadTypes = x.FieldSetting.UploadTypes,
+                        FieldType = new FieldTypeDTO
+                        {
+                            Id = x.FieldSetting.FieldType.Id,
+                            ParentId = x.FieldSetting.FieldType.ParentId,
+                            Name = x.FieldSetting.FieldType.Name,
+                            ComponentName = x.FieldSetting.FieldType.ComponentName,
+                            Icon = x.FieldSetting.FieldType.Icon
+                        },
+                        FieldOptions = x.FieldSetting.FieldOptions.Select(y => new FieldTemplateOptionDTO
+                        {
+                            Key = y.Key,
+                            Value = y.Value,
+                        }).ToList()
+                    }
+                }).ToList()
+            });
+
+            await Task.Delay(300);
+        }, successMessage: "儲存成功");
+    }
+
+    class GroupView
+    {
+        public string Key { get; set; } = "";
+        public string Name { get; set; } = "";
+        public List<RowBlock> Blocks { get; set; } = new();
+    }
+
+    class RowBlock
+    {
+        public bool IsTable { get; set; }
+        public List<FieldInstanceModel> FlatFields { get; set; } = new();
+        public FieldInstanceModel? TableContainer { get; set; }
+        public List<FieldInstanceModel> TableColumns { get; set; } = new();
+    }
+
+    class ReivewModel : IValidatableObject
+    {
+        [Required(ErrorMessage = "請選擇簽核動作")]
+        public int? ActionTypeNumber { get; set; }
+
+        public int ReturnType { get; set; } = 1;
+
+        public string Comment { get; set; } = null!;
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            if (ActionTypeNumber.HasValue)
+            {
+                var actionName = ActionTypeExtensions.GetTitle((ActionType)ActionTypeNumber.Value);
+
+                if ((ActionTypeNumber.Value == (int)ActionType.Return
+                    || ActionTypeNumber.Value == (int)ActionType.Reject)
+                    && string.IsNullOrEmpty(Comment)
+                )
+                {
+                    yield return new ValidationResult(
+                    $"請填寫{actionName}意見", new[] { nameof(Comment) }
+                );
+                }
+            }
+        }
+    }
+}

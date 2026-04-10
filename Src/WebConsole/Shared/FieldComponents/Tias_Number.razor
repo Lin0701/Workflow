@@ -1,0 +1,106 @@
+﻿@inherits TiasFieldComponentBase
+
+<TelerikNumericTextBox @bind-Value="@valueProxy"
+                       TabIndex="@TabIndex"
+                       FillMode="outline"
+                       Width="@Width"
+                       Id="@Id"
+                       Class="@Class">
+</TelerikNumericTextBox>
+
+@if (CurrentEditContext is not null && !valueProxy.HasValue)
+{
+    @foreach (var message in CurrentEditContext.GetValidationMessages(_fieldIdentifier))
+    {
+        <div class="text-danger">@message</div>
+    }
+}
+
+
+@code {
+    private bool enabled;
+    private int? valueProxy
+    {
+        get => FormatValueAsString(this.Value);
+        set
+        {
+            var outValue = ParseValueFromString(value);
+
+            if (Value == outValue) return;
+
+            Value = outValue;
+            _ = ValueChanged.InvokeAsync(outValue);
+        }
+    }
+
+    [Parameter]
+    public string? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+
+    private int? valueAsInt
+    {
+        get => FormatValueAsString(this.Value);
+        set
+        {
+            if (value is null)
+            {
+                this.Value = default!;
+            }
+
+            this.Value = ParseValueFromString(value);
+        }
+    }
+    [Parameter]
+    public string Id { get; set; } = null!;
+    [Parameter]
+    public int? TabIndex { get; set; }
+    [Parameter]
+    public string Width { get; set; } = null!;
+    [Parameter]
+    public string PlaceholderText { get; set; } = null!;
+    [Parameter]
+    public string DefaultValue { get; set; } = null!;
+    [Parameter]
+    public string Class { get; set; } = null!;
+    [Parameter]
+    public string Label { get; set; } = null!;
+    [Parameter]
+    public bool IsReview { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (IsReview)
+        {
+            if (FieldPermission is not null && FieldPermission.IsReadOnly)
+            {
+                Class += FieldPermission is null ? "" : "readonly-style";
+            }
+        }
+        else
+        {
+            Class += "readonly-style";
+        }
+    }
+
+    private int? FormatValueAsString(string? value)
+    {
+        int? valueFormat = null;
+
+        if (int.TryParse(value, out int newValue))
+        {
+            return valueFormat = newValue;
+        }
+
+        return valueFormat;
+    }
+
+    private string? ParseValueFromString(int? value)
+    {
+        return value.HasValue ? value.Value.ToString() : null;
+    }
+
+    protected override void OnValidate()
+    { }
+}

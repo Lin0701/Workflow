@@ -1,0 +1,40 @@
+﻿@inject INotificationService notificationService
+@implements IDisposable
+
+<style>
+    .notification-high-zindex {
+        z-index: 999999;
+    }
+</style>
+
+<TelerikNotification @ref="notificationComponent"
+                     HorizontalPosition="@NotificationHorizontalPosition.Center"
+                     VerticalPosition="@NotificationVerticalPosition.Top"
+                     Class="notification-high-zindex"
+                     >
+</TelerikNotification>
+
+@code {
+    private TelerikNotification notificationComponent { get; set; } = null!;
+
+    protected override void OnInitialized()
+    {
+        notificationService.OnNotify += OnNotify;
+    }
+
+    private void OnNotify(string message, NotificationMessageType messageType)
+    {
+        notificationComponent.Show(new NotificationModel
+        {
+            Text = message,
+            ThemeColor = messageType.ToString().ToLower(),
+            CloseAfter = 3000
+        });
+    }
+
+    public void Dispose()
+    {
+        notificationService.OnNotify -= OnNotify;
+    }
+}
+

@@ -1,0 +1,85 @@
+﻿@layout TelerikLayout
+@inject IJSRuntime js
+@inject IProcessBlock processBlock
+@inject IConfiguration configuration
+
+@inherits LayoutComponentBase
+@implements IDisposable
+
+<div id="wrapper">
+
+    <TelerikLoaderContainer LoaderPosition="@LoaderPosition.End" Visible="@isProcessing" Text="處理中..." Class="loader-container"></TelerikLoaderContainer>
+
+    <NavMenu />
+
+    <div id="content-wrapper" class="d-flex flex-column">
+
+        <div id="content">
+
+            <SideTopBar />
+
+            @Body
+
+            <Tooltip />
+        </div>
+
+    </div>
+
+</div>
+
+<Notification></Notification>
+
+@code {
+
+    private bool isProcessing = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await js.InvokeAsync<IJSObjectReference>("import", "./lib/sb-admin/js/sb-admin-2.min.js");
+        }
+    }
+
+    protected async override Task OnInitializedAsync()
+    {
+        processBlock.OnStart += OnProcessStart;
+        processBlock.OnEnd += OnProcessEnd;
+
+        var autoLogoutSection = configuration.GetSection(AutoLogoutSetting.Position);
+        if (autoLogoutSection.Exists())
+        {
+            var autoLogoutSetting = autoLogoutSection.Get<AutoLogoutSetting>();
+
+            await js.initializeInactivityTimerAsync(autoLogoutSetting.Miliseconds);
+        }
+
+
+
+        await base.OnInitializedAsync();
+    }
+
+    private void OnProcessStart()
+    {
+        isProcessing = true;
+        StateHasChanged();
+    }
+
+    private void OnProcessEnd()
+    {
+        isProcessing = false;
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        processBlock.OnStart -= OnProcessStart;
+        processBlock.OnEnd -= OnProcessEnd;
+    }
+
+    class AutoLogoutSetting
+    {
+        public const string Position = "AutoLogout";
+        public int Miliseconds { get; set; }
+    }
+}

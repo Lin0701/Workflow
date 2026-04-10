@@ -1,0 +1,189 @@
+﻿@inherits SiteComponentBase
+@page "/MyForm/PendingReview/{FormInstanceId}"
+@page "/MyForm/PendingReview"
+@using WebConsole.Pages.FormInstance
+@inject IWorkflowQueryExecutor queryExecutor
+@inject IWorkflowClient workflowClient
+
+@if (showFormInstanceEditWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="95%" Height="95%">
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="@OnEditWindowClose" />
+        </WindowActions>
+        <WindowTitle>
+            <span>表單詳情 - @formName</span>
+        </WindowTitle>
+        <WindowContent>
+            <FormInstanceReviewWindow FormInstanceId="@formInstanceId" IsReview="true" OnCancel="OnEditWindowClose" OnReview="OnEditWindowReview"></FormInstanceReviewWindow>
+        </WindowContent>
+    </TelerikWindow>
+}
+
+<Breadcrumb />
+<TelerikCard Class="shadow m-2">
+    <CardBody>
+        <h4 class="font-weight-bold"><i class="fas fa-search mr-2"></i>表單查詢</h4>
+        <div class="d-flex align-items-end mt-2">
+            <TelerikFloatingLabel Text="表單名稱" Class="text-secondary mr-3">
+                <TelerikTextBox @bind-Value="query.FormName" Width="400px"></TelerikTextBox>
+            </TelerikFloatingLabel>
+            <TelerikFloatingLabel Text="表單所屬部門" Class="text-secondary mr-3">
+                <DepartmentSelector @bind-Value="query.DepartmentId" DefaultText="請選擇" Width="400px"></DepartmentSelector>
+            </TelerikFloatingLabel>
+            <button class="btn btn-primary mr-2" @onclick="Search"><i class="fas fa-search mr-2"></i>搜尋</button>
+            <button class="btn btn-light border-2 border" @onclick="Reset"><i class="fas fa-undo-alt mr-2"></i>清除</button>
+        </div>
+    </CardBody>
+</TelerikCard>
+<TelerikCard Class="shadow m-2">
+    <CardBody>
+        <h4 class="font-weight-bold"><i class="fas fa-list mr-2"></i>表單清單</h4>
+        <TelerikGrid Data="@datas" Sortable="false" SortMode="@SortMode.Single" Pageable="true" PageSize=@pageSize Class="shadow">
+            <GridColumns>
+                <GridColumn Field="@nameof(GridModel.Sort)" Title="排序" Width="5%" TextAlign="@ColumnTextAlign.Center" />
+                <GridColumn Field="@nameof(GridModel.FormNo)" Title="表單編號" Width="10%" TextAlign="@ColumnTextAlign.Center" />
+                <GridColumn Title="表單名稱" Width="15%" TextAlign="@ColumnTextAlign.Center">
+                    <Template>
+                        @{
+                            var item = (GridModel)context;
+
+                            <span>@item.FormName</span>
+                            <br />
+                            <SmallText>@item.Description</SmallText>
+                        }
+                    </Template>
+                </GridColumn>
+                <GridColumn Field="@nameof(GridModel.DepartmentName)" Width="10%" Title="表單所屬部門" TextAlign="@ColumnTextAlign.Center" />
+                <GridColumn Field="@nameof(GridModel.Version)" Title="版本" Width="10%" TextAlign="@ColumnTextAlign.Center" />
+                <GridColumn Field="@nameof(GridModel.CurrentStageName)" Title="當前關卡" Width="20%" TextAlign="@ColumnTextAlign.Center" />
+                <GridColumn Field="@nameof(GridModel.CRDate)" Title="發起時間" Width="15%" TextAlign="@ColumnTextAlign.Center" />
+                <GridCommandColumn Width="10%" Title="操作">
+                    @{
+                        var item = (GridModel)context;
+
+                        <div class="d-flex justify-content-center">
+                            <button class="btn btn-light btn-sm border border-1" @onclick="e => OnEditWindowOpen(item)"><i class="fas fa-eye"></i>查看詳情</button>
+                        </div>
+                    }
+                </GridCommandColumn>
+            </GridColumns>
+            <NoDataTemplate>
+                <Banner Theme="warning" FullWidth="true" Class="d-flex justify-content-center">
+                    尚無待簽核表單
+                </Banner>
+            </NoDataTemplate>
+        </TelerikGrid>
+    </CardBody>
+</TelerikCard>
+
+
+@code {
+    private QueryModel query = new QueryModel();
+    private List<GridModel> datas = new List<GridModel>();
+
+    private int pageSize = 10;
+    private string formInstanceId = null!;
+    private string formName = null!;
+
+    private bool showFormInstanceEditWindow;
+
+    [Parameter]
+    public string FormInstanceId { get; set; } = null!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+
+        if (!string.IsNullOrEmpty(this.FormInstanceId))
+        {
+            var item = datas.FirstOrDefault(x => x.Id == this.FormInstanceId);
+
+            if (item is not null)
+            {
+                OnEditWindowOpen(item);
+            }
+            else
+            {
+                await js.SweetAlertAsync(message: "您尚無權限簽核此表單！", icon: "warning");
+            }
+        }
+    }
+
+    private async Task LoadData()
+    {
+        await TodoAsync(async () =>
+        {
+            var user = await GetUserAsync();
+
+            var result = await workflowClient.GetReviewDataAsync(query.FormName, query.DepartmentId, user.GetId());
+
+            if (result is not null)
+            {
+                datas = result.Select(x => new GridModel
+                {
+                    Sort = ((long)x["Sort"]).ToString(),
+                    Id = ((long)x["FormInstanceId"]).ToString(),
+                    SubStageId = ((long)x["SubStageId"]).ToString(),
+                    FormNo = (string)x["FormNo"],
+                    FormName = (string)x["FormName"],
+                    Version = (string)x["Version"],
+                    DepartmentName = (string)x["DepartmentName"],
+                    CRDate = ((DateTime)x["CRDate"]).GetShortDateTime(),
+                    CurrentStageName = (string)x["StageName"] + " - " + (string)x["SubStageName"]
+                }).ToList();
+            }
+
+            await Task.Delay(300);
+        }, showSucess: false);
+    }
+
+    private async Task Search()
+    {
+        await LoadData();    
+    }
+
+    private void Reset()
+    {
+        query = new QueryModel();
+    }
+
+    private void OnEditWindowOpen(GridModel item)
+    {
+        formInstanceId = item.Id;
+        formName = item.FormName;
+        showFormInstanceEditWindow = true;
+    }
+
+    private async Task OnEditWindowClose()
+    {
+        showFormInstanceEditWindow = false;
+        await LoadData();
+    }
+
+    private async Task OnEditWindowReview()
+    {
+        showFormInstanceEditWindow = false;
+        await LoadData();
+    }
+
+    class QueryModel
+    {
+        public string FormName { get; set; } = null!;
+        public string DepartmentId { get; set; } = null!;
+    }
+
+    class GridModel
+    {
+        public string Sort { get; set; } = null!;
+        public string Id { get; set; } = null!;
+        public string SubStageId { get; set; } = null!;
+        public string FormNo { get; set; } = null!;
+        public string FormName { get; set; } = null!;
+        public string Description { get; set; } = null!;
+        public string Version { get; set; } = null!;
+        public string DepartmentName { get; set; } = null!;
+        public string CurrentStageName { get; set; } = null!;
+        public string CRDate { get; set; } = null!;
+    }
+}

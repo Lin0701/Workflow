@@ -1,0 +1,70 @@
+﻿@inject IWorkflowQueryExecutor queryExecutor
+<TelerikDropDownList @bind-Value="@Value"
+                     Data="@datas"
+                     ValueField="Key"
+                     TextField="Value"
+                     Width="@Width"
+                     Enabled="@Enabled"
+                     DefaultText="@DefaultText"
+                     OnChange="Change">
+</TelerikDropDownList>
+@code {
+    private List<KeyValuePair<string?, string>> datas = null!;
+    private string? value = null!;
+
+    [Parameter]
+    public string? DefaultText { get; set; }
+
+    [Parameter]
+    public string? Value
+    {
+        get => value;
+        set
+        {
+            if (this.value == value)
+                return;
+
+            this.value = value;
+            ValueChanged.InvokeAsync(value);
+        }
+    }
+
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+
+    [Parameter]
+    public string Width { get; set; } = null!;
+
+    [Parameter]
+    public bool Enabled { get; set; } = true;
+
+    [Parameter]
+    public EventCallback<KeyValuePair<int?, string>> OnChange { get; set; }
+
+    protected async override Task OnInitializedAsync()
+    {
+        var criteria = CriteriaFactory.Create(new
+        {
+            id = default(string)!,
+            name = default(string)!,
+        });
+
+        var result = await queryExecutor.RunQueryAsync(criteria, "positionLevel");
+
+        var rdates = new List<KeyValuePair<string?, string>>();
+
+        foreach (var item in result.Data)
+        {
+            rdates.Add(new KeyValuePair<string?, string>(item.id, item.name));
+        }
+
+        datas = rdates;
+
+        await Task.Delay(200);
+    }
+
+    private async Task Change()
+    {
+        await OnChange.InvokeAsync();
+    }
+}

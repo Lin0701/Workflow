@@ -1,0 +1,67 @@
+﻿@using Telerik.Blazor
+
+<div class="card @Class">
+    <div class="card-header p-2">
+        <div class="row">
+            @if (IconPoistion == "left")
+            {
+                <div class="col-1 d-flex align-items-center justify-content-end">
+                    <button class="btn btn-circle" @onclick="Toggle"><i class="@(DefaultOpen ? "fas fa-chevron-up" : "fas fa-chevron-down")"></i></button>
+                </div>
+            }
+            <div class="col-11">
+                @if (TitleTemplate is not null)
+                {
+                    @TitleTemplate(DefaultOpen)
+                }
+                else if (TitleContent is not null)
+                {
+                    @TitleContent
+                }
+                else
+                {
+                    <strong class="mr-3">@Title</strong>
+                }
+            </div>
+            @if (IconPoistion == "right")
+            {
+                <div class="col-1 d-flex align-items-center justify-content-end">
+                    <button type="button" class="btn btn-circle" @onclick="Toggle"><i class="@(DefaultOpen ? "fas fa-chevron-up" : "fas fa-chevron-down")"></i></button>
+                </div>
+            }
+        </div>
+    </div>
+    @if (DefaultOpen)
+    {
+        <div class="card-body">
+            @ChildContent
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string Title { get; set; } = "";            // 舊參數，仍可用
+    [Parameter] public RenderFragment? TitleContent { get; set; }   // 直接塞任何標籤
+    [Parameter] public RenderFragment<bool>? TitleTemplate { get; set; } // 需要 isOpen 時用
+
+    [Parameter] public bool DefaultOpen { get; set; } = false;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public bool ShowRightArea { get; set; } = false;
+    [Parameter] public RenderFragment? RightContent { get; set; }
+    [Parameter] public bool UseFontAwesome { get; set; } = false;
+    [Parameter] public string IconPoistion { get; set; } = "right";
+    [Parameter] public string Class { get; set; } = null!;
+
+    private void Toggle()
+    {
+        DefaultOpen = !DefaultOpen;
+    }
+
+    private void OnHeaderKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key is "Enter" or " " or "Spacebar")
+        {
+            Toggle();
+        }
+    }
+}

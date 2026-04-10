@@ -1,0 +1,112 @@
+﻿@inherits TiasFieldComponentBase
+
+<div class="d-flex align-items-center">
+    @foreach (var item in Options)
+    {
+        <input class="@Class" type="checkbox" checked="@valueProxy.Contains(item.Value)" value="@item.Key" @onchange="e => OnCheckChanged(e, item.Value)" width="@Width">
+        <label class="mr-2">@item.Value</label>
+    }
+</div>
+@if (CurrentEditContext is not null && !valueProxy.Any())
+{
+    @foreach (var message in CurrentEditContext.GetValidationMessages(_fieldIdentifier))
+    {
+        <div class="text-danger">@message</div>
+    }
+}
+
+@code {
+    private bool enabled;
+    private List<string> valueProxy
+    {
+        get => FormatValueAsString(this.Value);
+        set
+        {
+            var outValue = ParseValueFromString(value);
+
+            if (string.Equals(Value, outValue, StringComparison.Ordinal))
+                return;
+
+            Value = outValue;
+            _ = ValueChanged.InvokeAsync(outValue);
+        }
+    }
+    [Parameter]
+    public string Label { get; set; } = null!;
+    [Parameter]
+    public string? Value { get; set; }
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter]
+    public List<FieldOptionModel> Options { get; set; } = new List<FieldOptionModel>();
+    [Parameter]
+    public string Width { get; set; } = null!;
+    [Parameter]
+    public bool IsReview { get; set; }
+    [Parameter]
+    public string? Class { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (IsReview)
+        {
+            if (FieldPermission is not null && FieldPermission.IsReadOnly)
+            {
+                Class += FieldPermission is null ? "" : "readonly-style";
+            }
+        }
+        else
+        {
+            Class += "readonly-style";
+        }
+    }
+
+    private void OnCheckChanged(ChangeEventArgs e, string key)
+    {
+        var list = valueProxy;
+
+        var isChecked = !list.Contains(key);
+
+        if (isChecked)
+        {
+            if (!list.Contains(key))
+            {
+                list.Add(key);
+            }
+        }
+        else
+        {
+            if (list.Contains(key))
+            {
+                list.Remove(key);
+            }
+        }
+
+        valueProxy = list;
+    }
+
+    private List<string> FormatValueAsString(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return new List<string>();
+
+        return JsonConvert.DeserializeObject<List<string>>(value) ?? new List<string>();
+    }
+
+    private string? ParseValueFromString(List<string> value)
+    {
+        return JsonConvert.SerializeObject(value);
+    }
+
+    protected override void OnValidate()
+    {
+        var list = valueProxy;
+
+        var isEmpty = list == null || !list.Any();
+
+        ValidateRequired(
+            condition: FieldPermission?.IsRequired == true,
+            isEmpty: isEmpty,
+            message: $"請選擇{Name}"
+        );
+    }
+}

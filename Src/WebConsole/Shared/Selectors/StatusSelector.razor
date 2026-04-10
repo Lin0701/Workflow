@@ -1,0 +1,110 @@
+﻿<TelerikDropDownList Data="@data"
+                     @bind-Value="@Value"
+                     ValueField="Key"
+                     TextField="Value"
+                     FillMode="@FillMode"
+                     Rounded="@Rounded"
+                     Enabled="@Enabled"
+                     Filterable="@Filterable"
+                     FilterDebounceDelay="@FilterDebounceDelay"
+                     DefaultText="@DefaultText"
+                     TabIndex="@TabIndex"
+                     Width="@Width"
+                     Id="@Id"
+                     Class="@Class"
+                     Size="@Size"
+                     OnChange="HandleOnChange">
+</TelerikDropDownList>
+
+@code {
+    public List<KeyValuePair<int, string>> data = new List<KeyValuePair<int, string>>
+    {
+        new KeyValuePair<int, string>(0, "刪除"),
+        new KeyValuePair<int, string>(1, "啟用"),
+        new KeyValuePair<int, string>(2, "禁用"),
+    };
+
+    private int? value; 
+    [Parameter]
+    public int? Value
+    {
+        get => value;
+        set
+        {
+            if (this.value == value)
+                return;
+
+            this.value = value;
+            ValueChanged.InvokeAsync(value);
+        }
+    }
+
+    [Parameter]
+    public EventCallback<int?> ValueChanged { get; set; }
+
+    private string text = null!;
+    [Parameter]
+    public string Text
+    {
+        get => text;
+        set
+        {
+            if (this.text == value)
+                return;
+
+            this.text = value;
+            TextChanged.InvokeAsync(value);
+        }
+    }
+
+    [Parameter]
+    public EventCallback<string> TextChanged { get; set; }
+
+    [Parameter]
+    public string Rounded { get; set; } = null!;
+
+    [Parameter]
+    public string DefaultText { get; set; } = null!;
+
+    [Parameter]
+    public string Id { get; set; } = null!;
+
+    [Parameter]
+    public int? TabIndex { get; set; }
+
+    [Parameter]
+    public string Width { get; set; } = null!;
+
+    [Parameter]
+    public string Size { get; set; } = "md";
+
+    [Parameter]
+    public string Class { get; set; } = null!;
+
+    [Parameter]
+    public string FillMode { get; set; } = null!;
+
+    [Parameter]
+    public bool Enabled { get; set; } = true;
+
+    [Parameter]
+    public bool Filterable { get; set; }
+
+    [Parameter]
+    public int FilterDebounceDelay { get; set; } = 150;
+
+    [Parameter]
+    public EventCallback<KeyValuePair<int, string>> OnChange { get; set; }
+
+    private async void HandleOnChange(object input)
+    {
+        var id = (int?)input;
+
+        if (id.HasValue)
+        {
+            var item = this.data.First(x => x.Key == id);
+            this.Text = item.Value;
+            await OnChange.InvokeAsync(item);
+        }
+    }
+}

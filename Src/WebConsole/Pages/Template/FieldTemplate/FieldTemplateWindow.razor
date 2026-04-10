@@ -1,0 +1,651 @@
+﻿@inherits SiteComponentBase
+@inject IWorkflowQueryExecutor queryExecutor
+@inject IWorkflowClient workflowClient
+
+<style>
+    .card-property {
+        max-height: 710px;
+        overflow-y: auto;
+    }
+</style>
+
+@if (showPreviewWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="65%" MaxHeight="95%">
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="@OnPreviewWindowClose" />
+        </WindowActions>
+        <WindowTitle>
+            <span>預覽</span>
+        </WindowTitle>
+        <WindowContent>
+            <FieldTemplatePreviewWindow Model="@fieldGroups" OnCancel="OnPreviewWindowClose"></FieldTemplatePreviewWindow>
+        </WindowContent>
+    </TelerikWindow>
+}
+
+<div class="d-flex mt-2">
+    <button class="btn btn-primary mr-2" @onclick="Save"><i class="fas fa-save mr-2"></i>儲存</button>
+    <button class="btn btn-outline-primary mr-2" @onclick="Preview"><i class="fas fa-eye mr-2"></i>預覽</button>
+    <button class="btn btn-light border-1 border-dark" @onclick="Previous"><i class="fas fa-reply mr-2"></i>回上一頁</button>
+</div>
+<div class="row form-group mt-2">
+    <div class="col-2">
+        <TelerikCard Class="shadow rounded-lg card-property">
+            <CardBody>
+                <div class="d-flex">
+                    <h4><i class="fas fa-briefcase mr-1"></i>工具箱</h4>
+                </div>
+                <TelerikPanelBar Data="@fieldTypes" Class="w-100" ExpandMode="PanelBarExpandMode.Single">
+                    <PanelBarBindings>
+                        <PanelBarBinding>
+                            <HeaderTemplate>
+                                @{
+                                    var item = (FieldTypeData)context;
+
+                                    <span><i class="@item.Icon mr-1"></i>@item.Name</span>
+                                }
+                            </HeaderTemplate>
+                        </PanelBarBinding>
+                        <PanelBarBinding Level="1" ParentIdField="ParentId">
+                            <HeaderTemplate>
+                                @{
+                                    var item = (FieldTypeData)context;
+
+                                    <div class="d-flex justify-content-between align-items-center w-100 draggable-item p-2 rounded"
+                                         draggable="true"
+                                         @ondragstart="e => OnToolDragStart(e, item.Id, item.ParentId, item.Name, item.ComponentName, item.Icon)"
+                                         style="user-select: none;">
+                                        <span><i class="@item.Icon mr-1"></i>@item.Name</span>
+                                        <i class="fas fa-grip-vertical text-muted"></i>
+                                    </div>
+                                }
+                            </HeaderTemplate>
+                        </PanelBarBinding>
+                    </PanelBarBindings>
+                </TelerikPanelBar>
+            </CardBody>
+        </TelerikCard>
+    </div>
+    <div class="col-7">
+        <TelerikCard Class="shadow rounded-lg bg-light border-2 card-property">
+            <CardBody>
+                <div class="d-flex justify-content-between align-items-center">
+                    <h4><i class="fas fa-images mr-2"></i>畫布</h4>
+                    <div class="d-flex align-items-center">
+                        <span class="text-muted mr-3">
+                            <i class="fas fa-info-circle"></i>
+                            群組: @fieldGroups.Count，欄位: @fieldGroups.Sum(r => r.FieldTemplates.Count)
+                        </span>
+                        <button class="btn btn-sm btn-primary rounded-3" @onclick="OnNewFieldGroup"><i class="fas fa-plus mr-2"></i>新增群組</button>
+                    </div>
+                </div>
+                <div class="d-flex flex-column mt-2">
+                    @if (!fieldGroups.Any())
+                    {
+                        <div class="text-center py-5">
+                            <i class="fas fa-layer-group fa-3x text-muted mb-3"></i>
+                            <h5 class="text-muted">尚未建立任何群組</h5>
+                            <p class="text-muted">點擊「新增群組」按鈕開始設計您的表單</p>
+                        </div>
+                    }
+                    else
+                    {
+                        @foreach (var item in fieldGroups)
+                        {
+                            <div class="row-container mb-3">
+                                <div class="row-header d-flex justify-content-between align-items-center mb-2 p-2 bg-light rounded">
+                                    <div class="d-flex align-items-center justify-content-between w-100">
+                                        <div class="d-flex align-items-center">
+                                            <i class="fas fa-grip-vertical text-muted mr-2"></i>
+                                            <span class="font-weight-bold text-muted">群組: @item.GroupSort , 類型:</span>
+                                            <TelerikDropDownList Data="@groupTypes"
+                                                                 @bind-Value="@item.GroupType"
+                                                                 ValueField="Key"
+                                                                 Class="mr-2"
+                                                                 Width="150px"
+                                                                 TextField="Value">
+                                            </TelerikDropDownList>
+                                            <span class="font-weight-bold text-muted">名稱:</span>
+                                            <TelerikTextBox Width="150px" @bind-Value="item.GroupName"></TelerikTextBox>
+
+                                        </div>
+                                        <div class="d-flex align-items-center">
+                                            @if (item.FieldTemplates.Any())
+                                            {
+                                                <Chip Class="mr-2" Color="info" title="@("共" + item.FieldTemplates.GroupBy(x => x.Row).Count() + "行")"></Chip>
+                                                <Chip Class="mr-5" Color="warning" title="@(item.FieldTemplates.Count + "個欄位")"></Chip>
+                                            }
+                                            <buntton class="btn btn-sm btn-outline-danger" @onclick="e => OnRemoveFieldGroup(item)">
+                                                <i class="fas fa-trash-alt mr-1"></i>刪除
+                                            </buntton>
+                                        </div>
+                                    </div>
+                                </div>
+                                <!-- Row 內容區域 - 12格系統 -->
+                                <div class="rounded-lg " style="border: 2px dashed #dee2e6;"
+                                     @ondragover="OnDragOver"
+                                     @ondragover:preventDefault="true"
+                                     @ondrop="e => OnDrop(e, item)"
+                                     @ondragenter="e => { dragOverGroup = item; OnDragEnter(e); }"
+                                     @ondragleave="e => { if (dragOverGroup == item) dragOverGroup = null; OnDragLeave(e); }">
+                                    @if (item.FieldTemplates.Any())
+                                    {
+                                        @foreach (var rowGroup in item.FieldTemplates.OrderBy(x => x.Row).GroupBy(x => x.Row))
+                                        {
+                                            <div class="row m-0">
+                                                @foreach (var field in rowGroup.OrderBy(x => x.Sort))
+                                                {
+                                                    <div class="col-@(field.ColumnWidth) p-0">
+                                                        <div class="card border-primary border-1 h-75 grid-field" @onclick="e => SelectField(field)">
+                                                            <div class="card-body h-100 w-100 d-flex align-items-center">
+                                                                @if (item.GroupType == 2)
+                                                                {
+                                                                    <div class="d-flex justify-content-center align-items-center w-100">
+                                                                        <span class="font-weight-bold">@field.Sort</span>
+                                                                    </div>
+                                                                }
+                                                                else
+                                                                {
+                                                                    <div class="d-flex align-items-center">
+                                                                        <i class="@field.FieldType.Icon mr-2"></i>
+                                                                        <div class="d-flex flex-column">
+                                                                            <span>@field.Label</span>
+                                                                            <small>@field.FieldType.Name</small>
+                                                                        </div>
+                                                                    </div>
+                                                                }
+                                                                <button class="delete-field" @onclick:stopPropagation="true" @onclick="() => OnRemoveField(item, field)" title="刪除欄位">
+                                                                    <i class="fas fa-times"></i>
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                }
+                                            </div>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <div class="text-center py-4 w-100">
+                                            <i class="fas fa-hand-point-left fa-2x text-muted mb-3"></i>
+                                            <p class="text-muted">由左側工具箱拖拉欄位進行設計</p>
+                                            <small class="text-muted">每行最多 12 個單位寬度</small>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    }
+                </div>
+            </CardBody>
+        </TelerikCard>
+    </div>
+    <div class="col-3">
+        <TelerikCard Class="shadow rounded-lg border-2 card-property">
+            <CardBody>
+                <div class="d-flex">
+                    <h4><i class="fas fa-cog mr-2"></i>設定</h4>
+                </div>
+                <hr>
+                @if (selectedField != null)
+                {
+                    <CollapsePanel Title="一般屬性">
+                        <div class="row form-group">
+                            <div class="col-12">
+                                <label class="col-form-label">欄位類型</label>
+                                <div class="ml-2">
+                                    <Chip Color="success" Title="@selectedField.FieldType.Name"></Chip>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row form-group">
+                            <div class="col-12">
+                                <label class="col-form-label">欄位標籤</label>
+                                <div class="ml-2">
+                                    <TelerikTextBox @bind-Value="selectedField.Label"></TelerikTextBox>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row form-group">
+                            <div class="col-12">
+                                <label class="col-form-label">欄位名稱</label>
+                                <div class="ml-2">
+                                    <TelerikTextBox @bind-Value="selectedField.Name"></TelerikTextBox>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row form-group">
+                            <div class="col-12">
+                                <label class="col-form-label">預設值</label>
+                                <div class="ml-2">
+                                    <TelerikTextBox @bind-Value="selectedField.DefaultValue"></TelerikTextBox>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row form-group">
+                            <div class="col-12">
+                                <label class="col-form-label">提示文字</label>
+                                <div class="ml-2">
+                                    <TelerikTextBox @bind-Value="selectedField.PlaceholderText"></TelerikTextBox>
+                                </div>
+                            </div>
+                        </div>
+                    </CollapsePanel>
+                    <CollapsePanel Title="佈局屬性">
+                        <div class="row form-group">
+                            <div class="col-12">
+                                <label class="col-form-label">行數</label>
+                                <div class="ml-2">
+                                    <TelerikNumericTextBox @bind-Value="selectedField.Row"></TelerikNumericTextBox>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row form-group">
+                            <div class="col-12">
+                                <label class="col-form-label">排序</label>
+                                <div class="ml-2">
+                                    <TelerikNumericTextBox @bind-Value="selectedField.Sort"></TelerikNumericTextBox>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row form-group">
+                            <div class="col-12">
+                                <label class="col-form-label">欄位寬度(.px)</label>
+                                <div class="ml-2">
+                                    <TelerikNumericTextBox @bind-Value="selectedField.FieldWidth"></TelerikNumericTextBox>
+                                </div>
+                                <small class="text-secondary">預設寬度為100%</small>
+                            </div>
+                        </div>
+                        <div class="row form-group">
+                            <div class="col-12">
+                                <label class="col-form-label">格柵寬度</label>
+                                <div class="ml-2">
+                                    <TelerikSlider @bind-Value="@selectedField.ColumnWidth"
+                                                   Min="1"
+                                                   Max="12"
+                                                   SmallStep="1"
+                                                   LargeStep="1"
+                                                   ShowButtons="false"
+                                                   Width="100%">
+                                    </TelerikSlider>
+                                </div>
+                                <div class="d-flex justify-content-center mt-3">
+                                    <small class="text-muted d-block mt-1">寬度預覽: @Math.Round(selectedField.ColumnWidth * 100.0 / 12, 1)%</small>
+                                </div>
+                            </div>
+                        </div>
+                    </CollapsePanel>
+                    <CollapsePanel Title="特殊屬性">
+                        @if (selectedField.FieldType.Id == "12" || selectedField.FieldType.Id == "13" || selectedField.FieldType.Id == "14" || selectedField.FieldType.Id == "15")
+                        {
+                            <div class="d-flex justify-content-between">
+                                <label class="col-form-label">輸入列表</label>
+                                <button class="btn btn-outline-primary btn-sm" @onclick="OnNewOption"><i class="fas fa-plus"></i>新增選項</button>
+                            </div>
+                            foreach (var item in selectedField.FieldOptions)
+                            {
+                                <div class="row form-group">
+                                    <div class="col-5 text-center">
+                                        <TelerikFloatingLabel Text="選項值" Class="w-100 text-secondary">
+                                            <TelerikTextBox @bind-Value="item.Key"></TelerikTextBox>
+                                        </TelerikFloatingLabel>
+                                    </div>
+                                    <div class="col-5 text-center">
+                                        <TelerikFloatingLabel Text="顯示文字" Class="w-100 text-secondary">
+                                            <TelerikTextBox @bind-Value="item.Value"></TelerikTextBox>
+                                        </TelerikFloatingLabel>
+                                    </div>
+                                    <div class="col-1 d-flex align-items-end">
+                                        <button class="btn btn-xs btn-danger" @onclick="e => OnRemoveOption(item)"><i class="fas fa-trash"></i></button>
+                                    </div>
+                                </div>
+                            }
+                        }
+                        @if (selectedField.FieldType.Id == "22")
+                        {
+                            <TelerikFloatingLabel Text="上傳檔案類型" Class="w-100 text-secondary">
+                                <TelerikMultiSelect Data="@uploadTypes"
+                                                    @bind-Value="@selectedField.UploadTypes"
+                                                    ValueField="Key"
+                                                    TextField="Value"
+                                                    Placeholder="請選擇..."
+                                                    FillMode="solid"
+                                                    Filterable="true">
+                                </TelerikMultiSelect>
+                            </TelerikFloatingLabel>
+                        }
+                    </CollapsePanel>
+                }
+                else
+                {
+                    <div class="text-center mt-4">
+                        <i class="fas fa-hand-point-left fa-3x text-muted mb-3"></i>
+                        <p class="text-muted">點擊欄位進行設定</p>
+                    </div>
+                }
+            </CardBody>
+        </TelerikCard>
+    </div>
+</div>
+
+@code {
+    private List<KeyValuePair<int, string>> groupTypes = new List<KeyValuePair<int, string>>
+    {
+        new KeyValuePair<int, string>(1, "一般"),
+        new KeyValuePair<int, string>(2, "表格"),
+        new KeyValuePair<int, string>(3, "檔案"),
+    };
+
+    private List<KeyValuePair<string, string>> uploadTypes = new List<KeyValuePair<string, string>>
+    {
+        new KeyValuePair<string, string>("jpg", "JPG"),
+        new KeyValuePair<string, string>("png", "PNG"),
+        new KeyValuePair<string, string>("pdf", "PDF"),
+        new KeyValuePair<string, string>("docx", "WORD"),
+        new KeyValuePair<string, string>("xlsx", "EXCEL"),
+    };
+
+    private List<FieldTypeData> fieldTypes = new List<FieldTypeData>();
+    private List<FieldGroupModel> fieldGroups = new List<FieldGroupModel>();
+
+    private bool isDragging = false;
+
+    private bool showPreviewWindow;
+
+    private FieldGroupModel? dragOverGroup = null;
+    private FieldTemplateModel? selectedField = null;
+    private FieldTypeData dropFieldType = new FieldTypeData();
+
+    [Parameter]
+    public string FormTemplateId { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback OnPrevious { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnSave { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        fieldTypes = await queryExecutor.GetFieldTypeData();
+
+        var criteria = CriteriaFactory.Create(new
+        {
+            id = default(string)!,
+            fieldJson = default(string?),
+        });
+
+        criteria.AddFilter(x => x.id == FormTemplateId);
+
+        var result = await queryExecutor.RunQueryAsync(criteria, "formTemplate");
+
+        if (result.Data is not null)
+        {
+            var item = result.Data.First();
+
+            if (string.IsNullOrEmpty(item.fieldJson))
+            {
+                fieldGroups = new List<FieldGroupModel>();
+            }
+            else
+            {
+                fieldGroups = JsonConvert.DeserializeObject<List<FieldGroupModel>>(item.fieldJson) ?? new List<FieldGroupModel>();
+            }
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                await js.InvokeVoidAsync("fieldTemplateHelpers.initializeDragAndDrop");
+                await js.InvokeVoidAsync("fieldTemplateHelpers.setupFieldDragging");
+            }
+            catch (Exception ex)
+            {
+                // 忽略 JavaScript 錯誤，使用純 Blazor 實現
+                Console.WriteLine($"JavaScript initialization failed: {ex.Message}");
+            }
+        }
+    }
+
+    private void OnToolDragStart(DragEventArgs e, string id, string? parentId, string name, string componentName, string icon)
+    {
+        dropFieldType = new FieldTypeData
+        {
+            Id = id,
+            ParentId = parentId,
+            Name = name,
+            ComponentName = componentName,
+            Icon = icon
+        };
+
+        isDragging = true;
+        StateHasChanged();
+    }
+
+    private void OnDragOver(DragEventArgs e)
+    {
+        // 在 Blazor 中，preventDefault 已經由框架處理
+        // 我們只需要確保拖拉是被允許的
+    }
+
+    private void OnDragEnter(DragEventArgs e)
+    {
+        // 可以在這裡添加視覺反饋，如改變背景色
+        StateHasChanged();
+    }
+
+    private void OnDragLeave(DragEventArgs e)
+    {
+        // 可以在這裡移除視覺反饋
+        StateHasChanged();
+    }
+
+    private void OnDrop(DragEventArgs e, FieldGroupModel item)
+    {
+        if (!string.IsNullOrEmpty(dropFieldType.Id))
+        {
+            var maxRow = item.FieldTemplates.Any() ? item.FieldTemplates.Max(x => x.Row) : 1;
+            var columnWidth = item.FieldTemplates.Where(x => x.Row == maxRow).Sum(x => x.ColumnWidth);
+
+            int row = columnWidth < 12 ? maxRow : maxRow + 1;
+            int sort = item.FieldTemplates.Where(x => x.Row == row).Count() + 1;
+            int newColumnWindth = columnWidth < 12 ? 12 - columnWidth : 12;
+
+            if (item.GroupType == 2)
+            {
+                row = 1;
+                sort = item.FieldTemplates.Where(x => x.Row == row).Count() + 1;
+                newColumnWindth = 1;
+            }
+
+            item.FieldTemplates.Add(new FieldTemplateModel
+            {
+                Row = row,
+                Sort = sort,
+                ColumnWidth = newColumnWindth,
+                FieldType = new FieldTypeData
+                {
+                    Id = dropFieldType.Id,
+                    ParentId = dropFieldType.ParentId,
+                    Name = dropFieldType.Name,
+                    ComponentName = dropFieldType.ComponentName,
+                    Icon = dropFieldType.Icon
+                }
+            });
+
+            dropFieldType = new FieldTypeData();
+            isDragging = false;
+            dragOverGroup = null;
+        }
+    }
+
+    private void SelectField(FieldTemplateModel fieldTemplate)
+    {
+        selectedField = fieldTemplate;
+        StateHasChanged();
+    }
+
+    private void OnRemoveField(FieldGroupModel fieldGroup, FieldTemplateModel fieldTemplate)
+    {
+        fieldGroup.FieldTemplates.Remove(fieldTemplate);
+
+        SortInitialized(fieldGroup);
+    }
+
+    private void SortInitialized(FieldGroupModel fieldGroup)
+    {
+        int row = 1;
+
+        foreach (var group in fieldGroup.FieldTemplates.GroupBy(x => x.Row))
+        {
+            int sort = 1;
+
+            foreach (var item in group.OrderBy(x => x.Sort))
+            {
+                item.Row = group.Key == row ? item.Row : row;
+                item.Sort = sort;
+                sort++;
+            }
+
+            row++;
+        }
+    }
+
+    private async Task OnRemoveFieldGroup(FieldGroupModel fieldGroup)
+    {
+        if (await js.SweetAlertConfirmAsync(title: $"確定要刪除 群組 {fieldGroup.GroupSort} 嗎？", message: $" 此行包含 {fieldGroup.FieldTemplates.Count} 個欄位，刪除後將無法復原。"))
+        {
+            fieldGroups.Remove(fieldGroup);
+
+            // 重新排序
+            for (int i = 0; i < fieldGroups.Count; i++)
+            {
+                fieldGroups[i].GroupSort = i + 1;
+            }
+        }
+    }
+
+    private void OnNewFieldGroup()
+    {
+        fieldGroups.Add(new FieldGroupModel
+        {
+            GroupSort = fieldGroups.Count() + 1,
+            GroupType = 1
+        });
+    }
+
+    private void OnNewOption()
+    {
+        if (selectedField is not null)
+        {
+            selectedField.FieldOptions.Add(new FieldOptionModel());
+        }
+    }
+
+    private void OnRemoveOption(FieldOptionModel option)
+    {
+        if (selectedField is not null)
+        {
+            selectedField.FieldOptions.Remove(option);
+        }
+    }
+
+    private void HandleOnChange(KeyValuePair<string, string> item, FieldTemplateModel fieldTemplate)
+    {
+        var fieldType = fieldTypes.FirstOrDefault(x => x.Id == item.Key);
+
+        if (fieldType is not null)
+        {
+            fieldTemplate.FieldType.Name = fieldType.Name;
+            fieldTemplate.FieldType.ComponentName = fieldType.ComponentName;
+            fieldTemplate.FieldType.Icon = fieldType.Icon;
+        }
+        else
+        {
+            fieldTemplate.FieldType = new FieldTypeData();
+        }
+    }
+
+    private void OnNewTableFieldOption(FieldTemplateModel item)
+    {
+        item.FieldOptions.Add(new FieldOptionModel());
+    }
+
+    private void OnRemoveTableFieldOption(FieldTemplateModel item, FieldOptionModel option)
+    {
+        item.FieldOptions.Remove(option);
+    }
+
+    private void Preview()
+    {
+        showPreviewWindow = true;
+    }
+
+    private void OnPreviewWindowClose()
+    {
+        showPreviewWindow = false;
+    }
+
+    private async Task Save()
+    {
+        await TodoAsync(async () =>
+        {
+            var user = await GetUserAsync();
+
+            await workflowClient.UpdateFieldTemplateAsync(new UpdateFieldTemplateCommand
+            {
+                FormTemplateId = this.FormTemplateId,
+                UserId = user.GetId(),
+                FieldGroups = fieldGroups.Select(x => new FieldGroupDTO
+                {
+                    GroupSort = x.GroupSort,
+                    GroupType = x.GroupType,
+                    GroupName = x.GroupName,
+                    FieldTemplates = x.FieldTemplates.Select(y => new FieldTemplateDTO
+                    {
+                        Label = y.Label,
+                        Name = y.Name,
+                        Sort = y.Sort,
+                        Row = y.Row,
+                        ColumnWidth = y.ColumnWidth,
+                        FieldWidth = y.FieldWidth,
+                        DefaultValue = y.DefaultValue,
+                        PlaceholderText = y.PlaceholderText,
+                        UploadTypes = y.UploadTypes,
+                        FieldType = new FieldTypeDTO
+                        {
+                            Id = y.FieldType.Id,
+                            ParentId = y.FieldType.ParentId,
+                            Name = y.FieldType.Name,
+                            ComponentName = y.FieldType.ComponentName,
+                            Icon = y.FieldType.Icon
+                        },
+                        FieldOptions = y.FieldOptions.Select(z => new FieldTemplateOptionDTO
+                        {
+                            Key = z.Key,
+                            Value = z.Value
+                        }).ToList()
+                    }).ToList()
+                }).ToList()
+            });
+
+            await OnSave.InvokeAsync();
+        }, successMessage: "儲存成功");
+    }
+
+    private async Task Previous()
+    {
+        await OnPrevious.InvokeAsync();
+    }
+}

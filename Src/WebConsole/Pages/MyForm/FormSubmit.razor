@@ -1,0 +1,386 @@
+﻿@inherits SiteComponentBase
+@page "/MyForm/FormSubmit"
+@using WebConsole.Pages.FormInstance
+@inject IWorkflowQueryExecutor queryExecutor
+
+@if (showFormInstanceEditWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="95%" Height="95%">
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="@OnEditWindowClose" />
+        </WindowActions>
+        <WindowTitle>
+            <span>表單詳情 - @formName</span>
+        </WindowTitle>
+        <WindowContent>
+            <FormInstanceReviewWindow FormInstanceId="@formInstanceId" OnCancel="OnEditWindowClose"></FormInstanceReviewWindow>
+        </WindowContent>
+    </TelerikWindow>
+}
+
+@if (showISOExportWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="90%" Height="90%">
+        <WindowTitle>
+            ISO表單匯出
+        </WindowTitle>
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="OnISOExportWindowClose" />
+        </WindowActions>
+        <WindowContent>
+            <FormInstanceISOExportWindow Model="@exportData"></FormInstanceISOExportWindow>
+        </WindowContent>
+    </TelerikWindow>
+}
+
+@if (showSystemExportWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="95%" Height="95%">
+        <WindowTitle>
+            系統表單匯出
+        </WindowTitle>
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="OnSystemExportWindowClose" />
+        </WindowActions>
+        <WindowContent>
+            <FormInstanceSystemExportWindow FormInstanceId="@exportData.Id"></FormInstanceSystemExportWindow>
+        </WindowContent>
+    </TelerikWindow>
+}
+
+<Breadcrumb />
+<TelerikCard Class="shadow m-2">
+    <CardBody>
+        <h4 class="font-weight-bold"><i class="fas fa-search mr-2"></i>表單查詢</h4>
+        <div class="d-flex align-items-end mt-2">
+            <TelerikFloatingLabel Text="表單名稱" Class="text-secondary mr-3">
+                <TelerikTextBox @bind-Value="query.FormName" Width="400px"></TelerikTextBox>
+            </TelerikFloatingLabel>
+            <TelerikFloatingLabel Text="表單所屬部門" Class="text-secondary mr-3">
+                <DepartmentSelector @bind-Value="query.DepartmentId" DefaultText="請選擇" Width="400px"></DepartmentSelector>
+            </TelerikFloatingLabel>
+            <TelerikFloatingLabel Text="表單狀態" Class="text-secondary mr-3">
+                <TelerikDropDownList Data="@statusTypes"
+                                     @bind-Value="@query.StatusType"
+                                     Filterable="true"
+                                     FillMode="solid"
+                                     Rounded="lg"
+                                     Width="300px"
+                                     ValueField="Key"
+                                     TextField="Value"
+                                     DefaultText="全部">
+                </TelerikDropDownList>
+            </TelerikFloatingLabel>
+            <button class="btn btn-primary mr-2" @onclick="Search"><i class="fas fa-search mr-2"></i>搜尋</button>
+            <button class="btn btn-light border-2 border" @onclick="Reset"><i class="fas fa-undo-alt mr-2"></i>清除</button>
+        </div>
+    </CardBody>
+</TelerikCard>
+<TelerikCard Class="shadow m-2">
+    <CardBody>
+        <div class="d-flex justify-content-between align-items-end">
+            <h4 class="font-weight-bold"><i class="fas fa-list mr-2"></i>表單清單</h4>
+            <div class="d-flex">
+                @* <TelerikButton Class="mr-2" ThemeColor="success" Enabled="@(datas.Where(x => x.IsActive).Count() == 1)" OnClick="OnSystemExportWindowOpen"><i class="fas fa-file-download mr-2"></i>匯出系統表單</TelerikButton>*@
+                <TelerikButton ThemeColor="success" Enabled="@(datas.Where(x => x.IsActive).Count() == 1)" OnClick="OnISOExportWindowOpen"><i class="fas fa-file-download mr-2"></i>匯出ISO表單</TelerikButton>
+            </div>
+        </div>
+        <TelerikGrid Data="@datas" Sortable="false" SortMode="@SortMode.Single" Pageable="true" PageSize=@pageSize Class="shadow mt-3">
+            <GridColumns>
+                <GridColumn Width="5%" TextAlign="@ColumnTextAlign.Center">
+                    <HeaderTemplate>
+                        <TelerikCheckBox @bind-Value="IsAllSelected"></TelerikCheckBox>
+                    </HeaderTemplate>
+                    <Template>
+                        @{
+                            var item = (GridModel)context;
+
+                            <TelerikCheckBox @bind-Value="item.IsActive"></TelerikCheckBox>
+                        }
+                    </Template>
+                </GridColumn>
+                <GridColumn Field="@nameof(GridModel.FormNo)" Title="表單編號" Width="10%" TextAlign="@ColumnTextAlign.Center" />
+                <GridColumn Title="表單名稱" Width="15%" TextAlign="@ColumnTextAlign.Center">
+                    <Template>
+                        @{
+                            var item = (GridModel)context;
+
+                            <span>@item.FormName</span>
+                            <br />
+                            <SmallText>@item.Description</SmallText>
+                        }
+                    </Template>
+                </GridColumn>
+                <GridColumn Field="@nameof(GridModel.DepartmentName)" Width="10%" Title="表單所屬部門" TextAlign="@ColumnTextAlign.Center" />
+                <GridColumn Field="@nameof(GridModel.Version)" Title="版本" Width="10%" TextAlign="@ColumnTextAlign.Center" />
+                <GridColumn Title="當前關卡" Width="20%" TextAlign="@ColumnTextAlign.Center">
+                    <Template>
+                        @{
+                            var item = (GridModel)context;
+
+                            if (item.StageOrder == StageOrderType.Create || item.StageOrder >= StageOrderType.Finish)
+                            {
+                                var stageName = DescriptionExtensions.GetDescriptionText<StageOrderType>(item.StageOrder);
+
+                                <span>@stageName</span>
+                            }
+                            else
+                            {
+                                if (item.WorkflowStageInstances.Any(x => x.StageOrder == item.StageOrder))
+                                {
+                                    <span>@item.WorkflowStageInstances.First(x => x.StageOrder == item.StageOrder).StageName</span>
+                                }
+                            }
+                        }
+                    </Template>
+                </GridColumn>
+                <GridColumn Field="@nameof(GridModel.CRDate)" Title="發起時間" Width="15%" TextAlign="@ColumnTextAlign.Center" />
+                <GridCommandColumn Width="10%" Title="操作">
+                    @{
+                        var item = (GridModel)context;
+
+                        <div class="d-flex justify-content-center">
+                            <button class="btn btn-light btn-sm border border-1" @onclick="e => OnEditWindowOpen(item)"><i class="fas fa-eye"></i>查看詳情</button>
+                        </div>
+                    }
+                </GridCommandColumn>
+            </GridColumns>
+            <NoDataTemplate>
+                <Banner Theme="warning" FullWidth="true" Class="d-flex justify-content-center">
+                    尚無已送出申請的表單
+                </Banner>
+            </NoDataTemplate>
+        </TelerikGrid>
+    </CardBody>
+</TelerikCard>
+
+
+@code {
+    private List<KeyValuePair<int, string>> statusTypes = new List<KeyValuePair<int, string>>
+    {
+        new KeyValuePair<int, string>(1, "簽核中"),
+        new KeyValuePair<int, string>(2, "已結案"),
+    };
+
+    private QueryModel query = new QueryModel();
+    private List<GridModel> datas = new List<GridModel>();
+    private FormInstanceModel exportData = null!;
+
+    private int pageSize = 10;
+    private string formInstanceId = null!;
+    private string formName = null!;
+    private bool IsAllSelected
+    {
+        get => datas.Any() && datas.All(x => x.IsActive);
+        set
+        {
+            if (value)
+            {
+                foreach (var item in datas)
+                {
+                    item.IsActive = true;
+                }
+            }
+            else
+            {
+                foreach (var item in datas)
+                {
+                    item.IsActive = false;
+                }
+            }
+        }
+    }
+
+    private bool showFormInstanceEditWindow;
+    private bool showISOExportWindow; 
+    private bool showSystemExportWindow;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        await TodoAsync(async () =>
+        {
+            var user = await GetUserAsync();
+
+            var criteria = CriteriaFactory.Create(new
+            {
+                id = default(string)!,
+                formName = default(string)!,
+                formNo = default(string)!,
+                description = default(string)!,
+                version = default(string)!,
+                isFinished = default(bool)!,
+                stageOrder = default(int)!,
+                crDate = default(DateTime)!,
+                department = new
+                {
+                    id = default(string)!,
+                    departmentName = default(string)!,
+                },
+                crUser = new
+                {
+                    id = default(string)!,
+                    name = default(string)!,
+                },
+                workflowStageInstances = new[]
+                {
+                    new
+                    {
+                        stageName = default(string)!,
+                        stageOrder = default(int)!,
+                    }
+                }
+            });
+
+            criteria.AddFilter(x => x.crUser.id == user.GetId());
+            criteria.AddFilter(x => x.stageOrder > 1);
+
+            if (!string.IsNullOrEmpty(query.FormName))
+            {
+                criteria.AddFilter(x => x.formName == query.FormName);
+            }
+
+            if (!string.IsNullOrEmpty(query.DepartmentId))
+            {
+                criteria.AddFilter(x => x.department.id == query.DepartmentId);
+            }
+
+            if (query.StatusType.HasValue)
+            {
+                if (query.StatusType == 1)
+                {
+                    criteria.AddFilter(x => x.isFinished == false && x.stageOrder < 1000);
+                }
+                else
+                {
+                    criteria.AddFilter(x => x.isFinished == true && x.stageOrder >= 1000);
+                }
+            }
+
+            criteria.AddOrderBy(x => x.crDate, ascending: false);
+
+            var result = await queryExecutor.RunQueryAsync(criteria, "formInstance");
+
+            if (result.Data is not null)
+            {
+                datas = result.Data.Select(x => new GridModel
+                {
+                    Id = x.id,
+                    FormName = x.formName,
+                    FormNo = x.formNo,
+                    Description = x.description,
+                    Version = x.version,
+                    StageOrder = x.stageOrder,
+                    DepartmentName = x.department.departmentName,
+                    Applicant = x.crUser.name,
+                    CRDate = x.crDate.GetShortDateTime(),
+                    CRUser = x.crUser.name,
+                    WorkflowStageInstances = x.workflowStageInstances.Select(y => new WorkflowStageInstanceModel
+                    {
+                        StageName = y.stageName,
+                        StageOrder = y.stageOrder
+                    }).ToList()
+                }).ToList();
+            }
+
+            await Task.Delay(300);
+        }, showSucess: false);
+    }
+
+    private async Task Search()
+    {
+        await LoadData();
+    }
+
+    private void Reset()
+    {
+        query = new QueryModel();
+    }
+
+    private void OnEditWindowOpen(GridModel item)
+    {
+        formInstanceId = item.Id;
+        formName = item.FormName;
+        showFormInstanceEditWindow = true;
+    }
+
+    private async Task OnEditWindowClose()
+    {
+        showFormInstanceEditWindow = false;
+        await LoadData();
+    }
+
+    private async Task OnEditWindowReview()
+    {
+        showFormInstanceEditWindow = false;
+        await LoadData();
+    }
+
+    private void OnISOExportWindowOpen()
+    {
+        var item = datas.First(x => x.IsActive);
+
+        exportData = new FormInstanceModel
+        {
+            Id = item.Id,
+            FormNo = item.FormNo,
+            Version = item.Version,
+            CRDate = item.CRDate,
+            CRUser = item.CRUser
+        };
+
+        showISOExportWindow = true;
+    }
+
+    private void OnISOExportWindowClose()
+    {
+        showISOExportWindow = false;
+    }
+
+    private void OnSystemExportWindowOpen()
+    {
+        var item = datas.First(x => x.IsActive);
+
+        exportData = new FormInstanceModel
+        {
+            Id = item.Id
+        };
+
+        showSystemExportWindow = true;
+    }
+
+    private void OnSystemExportWindowClose()
+    {
+        showSystemExportWindow = false;
+    }
+
+    class QueryModel
+    {
+        public string FormName { get; set; } = null!;
+        public string DepartmentId { get; set; } = null!;
+        public int? StatusType { get; set; }
+    }
+
+    class GridModel
+    {
+        public string Id { get; set; } = null!;
+        public string FormNo { get; set; } = null!;
+        public string FormName { get; set; } = null!;
+        public string Description { get; set; } = null!;
+        public string Version { get; set; } = null!;
+        public int StageOrder { get; set; }
+        public string StageName { get; set; } = null!;
+        public string DepartmentName { get; set; } = null!;
+        public string Applicant { get; set; } = null!;
+        public string CRDate { get; set; } = null!;
+        public string CRUser { get; set; } = null!;
+        public bool IsActive { get; set; }
+        public List<FieldInstanceModel> FieldInstances { get; set; } = new List<FieldInstanceModel>();
+        public List<WorkflowStageInstanceModel> WorkflowStageInstances { get; set; } = new List<WorkflowStageInstanceModel>();
+        public List<WorkflowStageHistoryModel> WorkflowStageHistorys { get; set; } = new List<WorkflowStageHistoryModel>();
+    }
+}

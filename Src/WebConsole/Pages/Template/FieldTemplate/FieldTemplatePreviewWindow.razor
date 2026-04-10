@@ -1,0 +1,74 @@
+﻿@inherits SiteComponentBase
+@inject IWorkflowQueryExecutor queryExecutor
+
+<style>
+    .table-card {
+        width: 100%;
+        overflow-x: auto;
+    }
+</style>
+<TelerikCard Class="shadow mt-3 table-card">
+    <CardBody>
+        <div class="row form-group">
+            <div class="col-12">
+                <h4><i class="fas fa-th-large mr-2"></i>欄位結構</h4>
+            </div>
+        </div>
+        @if (Model.Any(x => x.FieldTemplates.Any()))
+        {
+            foreach (var fieldGroup in Model.OrderBy(x => x.GroupSort))
+            {
+                <div class="m-2">
+                    <h5 class="font-weight-bold form-group">@fieldGroup.GroupName</h5>
+                    @if (fieldGroup.GroupType == 2)
+                    {
+                        <Tias_Table Model="fieldGroup"></Tias_Table>
+                    }
+                    else
+                    {
+                        @foreach (var group in fieldGroup.FieldTemplates.GroupBy(x => x.Row).OrderBy(x => x.Key))
+                        {
+                            <div class="row form-group">
+                                @foreach (var item in group.OrderBy(x => x.Sort))
+                                {
+                                    <div class="col-@item.ColumnWidth">
+                                        @if (fieldGroup.GroupType == 3)
+                                        {
+                                            <FieldComponent Model="@item"></FieldComponent>
+                                        }
+                                        else
+                                        {
+                                            <TelerikFloatingLabel Text="@item.Label" Class="w-100 text-secondary">
+                                                <FieldComponent Model="@item"></FieldComponent>
+                                            </TelerikFloatingLabel>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    }
+                </div>
+            }
+        }
+        else
+        {
+            <div class="d-flex w-100">
+                <Banner Theme="warning" FullWidth="true">
+                    請使用「欄位設計」功能來配置表單欄位和佈局
+                </Banner>
+            </div>
+            <div class="text-center py-4">
+                <i class="fas fa-file fa-3x text-muted mb-3"></i>
+                <h5 class="text-muted">請使用「欄位設計」功能來配置表單欄位和佈局</h5>
+            </div>
+        }
+    </CardBody>
+</TelerikCard>
+
+@code {
+    [Parameter]
+    public List<FieldGroupModel> Model { get; set; } = new List<FieldGroupModel>();
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+}

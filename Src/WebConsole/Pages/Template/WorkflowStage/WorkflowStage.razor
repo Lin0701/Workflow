@@ -1,0 +1,658 @@
+﻿@inherits SiteComponentBase
+@page "/Template/WorkflowStage"
+@inject IWorkflowQueryExecutor queryExecutor
+@inject IWorkflowClient workflowClient
+
+<style>
+    .subStage-card {
+        height: 50px;
+        width: 200px;
+        position: relative;
+        border-radius: 8px;
+        border: 1px solid;
+        border-color: gray;
+        cursor: pointer;
+        user-select: none;
+        overflow: hidden; /* 為了點擊漣漪 */
+        transition: transform .15s ease, box-shadow .2s ease, border-color .2s ease;
+    }
+
+        /* hover：微浮起 + 陰影加深 + 邊框色加一點對比 */
+        .subStage-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 .5rem 1rem rgba(0,0,0,.15);
+            border-color: rgba(0,0,0,.3);
+        }
+
+        /* click 壓感：按下去縮一點 */
+        .subStage-card:active {
+            transform: translateY(0) scale(.98);
+            box-shadow: 0 .25rem .75rem rgba(0,0,0,.2) inset;
+        }
+
+    /* 刪除按鈕固定在卡片右上角，預設隱藏 */
+    .subStage-delete-btn {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity .15s ease;
+        padding: 0.15rem 0.35rem; /* 自己調整大小 */
+    }
+
+    /* 滑鼠移到整個卡片時才顯示刪除按鈕 */
+    .subStage-card:hover .subStage-delete-btn {
+        opacity: 1;
+        visibility: visible;
+    }
+
+    /* 點擊漣漪 */
+    .subStage-card::after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: rgba(255,255,255,.45); /* 想深色就換成 rgba(0,0,0,.15) */
+        transform: translate(-50%,-50%) scale(0);
+        opacity: 0;
+        pointer-events: none;
+    }
+
+</style>
+
+@if (showNewBranchWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="60%" MaxHeight="95%">
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="@OnNewBranchWindowClose" />
+        </WindowActions>
+        <WindowTitle>
+            <span><i class="fas fa-cog mr-2"></i>簽核分支設定</span>
+        </WindowTitle>
+        <WindowContent>
+            <WorkflowBranchWindow @bind-Model="branchModel" OnSave="OnNewApplyWindowSave" OnCancel="OnNewBranchWindowClose"></WorkflowBranchWindow>
+        </WindowContent>
+    </TelerikWindow>
+}
+
+@if (showEditBranchWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="60%" MaxHeight="95%">
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="@OnEditBranchWindowClose" />
+        </WindowActions>
+        <WindowTitle>
+            <span><i class="fas fa-cog mr-2"></i>簽核分支設定</span>
+        </WindowTitle>
+        <WindowContent>
+            <WorkflowBranchWindow @bind-Model="branchModel" OnSave="OnEditBranchWindowSave" OnCancel="OnEditBranchWindowClose"></WorkflowBranchWindow>
+        </WindowContent>
+    </TelerikWindow>
+}
+
+@if (showNewStageWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="60%" MaxHeight="95%">
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="@OnNewStageWindowClose" />
+        </WindowActions>
+        <WindowTitle>
+            <span>關卡設定</span>
+        </WindowTitle>
+        <WindowContent>
+            <WorkflowStageWindow @bind-Model="workflowStageModel" FormTemplateId="@model.Id" OnSave="OnNewStageWindowSave" OnCancel="OnNewStageWindowClose"></WorkflowStageWindow>
+        </WindowContent>
+    </TelerikWindow>
+}
+
+@if (showEditStageWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="60%" MaxHeight="90%">
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="@OnEditStageWindowClose" />
+        </WindowActions>
+        <WindowTitle>
+            <span>關卡設定</span>
+        </WindowTitle>
+        <WindowContent>
+            <WorkflowStageWindow @bind-Model="workflowStageModel" FormTemplateId="@model.Id" OnSave="OnEditStageWindowSave" OnCancel="OnEditStageWindowClose"></WorkflowStageWindow>
+        </WindowContent>
+    </TelerikWindow>
+}
+
+@if (showNewSubStageWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="70%" MaxHeight="90%">
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="@OnNewSubStageWindowClose" />
+        </WindowActions>
+        <WindowTitle>
+            <span><i class="fas fa-sitemap mr-2"></i>子關卡設計</span>
+        </WindowTitle>
+        <WindowContent>
+            <WorkflowSubStageWindow @bind-Model="subStageModel" FormTemplateId="@model.Id" OnSave="OnNewSubStageWindowSave" OnCancel="OnNewSubStageWindowClose"></WorkflowSubStageWindow>
+        </WindowContent>
+    </TelerikWindow>
+}
+
+@if (showEditSubStageWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false" Width="70%" MaxHeight="90%">
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="@OnEditSubStageWindowClose" />
+        </WindowActions>
+        <WindowTitle>
+            <span><i class="fas fa-sitemap mr-2"></i>子關卡設計</span>
+        </WindowTitle>
+        <WindowContent>
+            <WorkflowSubStageWindow @bind-Model="subStageModel" FormTemplateId="@model.Id" OnSave="OnEditSubStageWindowSave"></WorkflowSubStageWindow>
+        </WindowContent>
+    </TelerikWindow>
+}
+
+<Breadcrumb />
+<TelerikCard Class="shadow m-2">
+    <CardBody>
+        <h4 class="font-weight-bold"><i class="fas fa-search mr-2"></i>表單查詢</h4>
+        <div class="d-flex align-items-end">
+            <TelerikFloatingLabel Text="表單名稱" Class="w-50 text-secondary">
+                <TelerikDropDownList Data="@formTemplates"
+                                     @bind-Value="@query.FormTemplateId"
+                                     Filterable="true"
+                                     ValueField="Key"
+                                     TextField="Value"
+                                     Size="md"
+                                     Class="mr-2"
+                                     DefaultText="請選擇"
+                                     OnChange="OnSearch">
+                </TelerikDropDownList>
+            </TelerikFloatingLabel>
+        </div>
+    </CardBody>
+</TelerikCard>
+<TelerikCard Class="shadow m-2">
+    <CardBody>
+        <div class="d-flex align-items-end justify-content-between">
+            <h4 class="font-weight-bold"><i class="fas fa-sitemap mr-2"></i>簽核分支設定</h4>
+            <div class="d-flex">
+                @if (!string.IsNullOrEmpty(model.Id))
+                {
+                    <button class="btn btn-outline-primary mr-2" @onclick="OnNewBranchWindow"><i class="fas fa-plus mr-2"></i>新增分支</button>
+                    <button class="btn btn-outline-primary mr-2" @onclick="OnAllSave"><i class="fas fa-save mr-2"></i>儲存所有設定</button>
+                    <button class="btn" @onclick="ToggleAll"><i class="@(toggleAll ? "fas fa-chevron-up" : "fas fa-chevron-down") mr-2"></i>@(toggleAll ? "收合全部" : "展開全部")</button>
+                }
+            </div>
+        </div>
+        @if (model.WorkflowBranches.Any())
+        {
+            <div class="mt-3">
+                @foreach (var item in model.WorkflowBranches)
+                {
+                    <CollapsePanel DefaultOpen="@toggleAll">
+                        <TitleContent>
+                            <div class="d-flex align-items-center">
+                                <div class="d-flex align-items-center mr-3">
+                                    <span class="fa-stack fa-lg">
+                                        <i class="fas fa-circle fa-stack-2x text-warning"></i>
+                                        <i class="fas fa-share-alt fa-stack-1x fa-inverse text-white"></i>
+                                    </span>
+                                    <div class="d-flex flex-column align-items-start">
+                                        <strong>@item.BranchName</strong>
+                                        <small class="text-secondary">關卡數: @item.WorkflowStages.Count()</small>
+                                    </div>
+                                </div>
+                                <button class="btn btn-sm btn-outline-primary mr-2" @onclick="e => OnNewStageWindow(item)"><i class="fa fa-plus"></i> 新增關卡</button>
+                                <button class="btn btn-sm btn-outline-info mr-2" @onclick="e => OnPasteStage(item)"><i class="fa fa-clipboard"></i> 貼上關卡</button>
+                                <button class="btn btn-sm btn-outline-primary mr-2" @onclick="e => OnEditBranchWindow(item)"><i class="fa fa-edit"></i> 編輯分支</button>
+                                <button class="btn btn-sm btn-outline-danger" @onclick="e => OnDeleteApplyUser(item)"><i class="fa fa-trash"></i> 刪除分支</button>
+                            </div>
+                        </TitleContent>
+                        <ChildContent>
+                            @if (item.WorkflowStages.Any())
+                            {
+                                @foreach (var stage in item.WorkflowStages.OrderBy(x => x.StageOrder))
+                                {
+                                    var iconColor = stage.StageType == "陳核" ? "primary" : stage.StageType == "會辦" ? "danger" : "success";
+
+                                    <CollapsePanel DefaultOpen="@toggleAll" Class="mt-2">
+                                        <TitleContent>
+                                            <div class="d-flex justify-content-between align-items-center">
+                                                <div class="d-flex align-items-center">
+                                                    <span class="fa-stack fa-lg">
+                                                        <i class="fas fa-circle fa-stack-2x text-@iconColor"></i>
+                                                        <i class="fas fa-flag fa-stack-1x fa-inverse text-white"></i>
+                                                    </span>
+                                                    <div class="d-flex flex-column align-items-start">
+                                                        <strong>@stage.StageName</strong>
+                                                        <Chip Title="@stage.StageType" Color="@iconColor"></Chip>
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <button class="btn btn-sm btn-info mr-2" @onclick="e => OnCopyStage(stage)"><i class="far fa-copy"></i>複製關卡</button>
+                                                    <button class="btn btn-sm btn-primary mr-2" @onclick="e => OnNewSubStageWindow(stage)"><i class="fas fa-plus"></i>新增子關卡</button>
+                                                    <button class="btn btn-sm btn-primary mr-2" @onclick="e => OnEditStageWindow(stage)"><i class="fas fa-edit"></i>編輯關卡</button>
+                                                    <button class="btn btn-sm btn-danger mr-2" @onclick="e => OnDeleteStage(item, stage)"><i class="fas fa-trash"></i>刪除關卡</button>
+                                                </div>
+                                            </div>
+                                        </TitleContent>
+                                        <ChildContent>
+                                            <div class="d-flex align-items-center">
+                                                @foreach (var subStage in stage.WorkflowSubStages.OrderBy(x => x.ReviewLevel))
+                                                {
+                                                    <div class="subStage-card mr-3" @onclick="e => OnEditSubStageWindow(subStage)">
+                                                        <button class="btn btn-sm rounded-circle subStage-delete-btn"
+                                                                title="刪除關卡"
+                                                                @onclick:stopPropagation="true"
+                                                                @onclick="e => OnDeleteSubStage(stage, subStage)">
+                                                            <i class="fas fa-times text-danger"></i>
+                                                        </button>
+                                                        <div class="d-flex justify-content-center align-items-center h-100">
+                                                            <span class="font-weight-bold mr-3">@subStage.SubStageName</span>
+                                                        </div>
+                                                    </div>
+                                                    if (stage.WorkflowSubStages.OrderBy(x => x.ReviewLevel).Last() != subStage)
+                                                    {
+                                                        <h4 class="text-primary mr-3"><i class="fas fa-chevron-right"></i></h4>
+                                                    }
+                                                }
+                                            </div>
+                                        </ChildContent>
+                                    </CollapsePanel>
+                                }
+                            }
+                            else
+                            {
+                                <Banner Class="mt-3" Theme="warning" FullWidth="true">
+                                    請先選擇上方新增按鈕建立關卡
+                                </Banner>
+                            }
+                        </ChildContent>
+                    </CollapsePanel>
+                }
+            </div>
+        }
+        else
+        {
+            <Banner Class="mt-3" Theme="warning" FullWidth="true">
+                暫無流程分支，請先選擇表單名稱或新增分支
+            </Banner>
+        }
+    </CardBody>
+</TelerikCard>
+
+@code {
+    private List<KeyValuePair<string, string>> applyTypes = new List<KeyValuePair<string, string>>
+    {
+        new KeyValuePair<string, string>("一般申請", "一般申請"),
+        new KeyValuePair<string, string>("特殊申請", "特殊申請"),
+    };
+
+    private List<KeyValuePair<string, string>> formTemplates = new List<KeyValuePair<string, string>>();
+
+    private PageDataModel model = new PageDataModel();
+    private QueryModel query = new QueryModel();
+    private WorkflowBranchModel branchModel = new WorkflowBranchModel();
+    private WorkflowStageModel workflowStageModel = new WorkflowStageModel();
+    private WorkflowStageModel? copyStage;
+    private WorkflowSubStageModel subStageModel = new WorkflowSubStageModel();
+
+    private bool showNewBranchWindow;
+    private bool showEditBranchWindow;
+    private bool showNewStageWindow;
+    private bool showEditStageWindow;
+    private bool showNewSubStageWindow;
+    private bool showEditSubStageWindow;
+
+    private bool toggleAll;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await TodoAsync(async () =>
+        {
+            await GetFormTempaltesData();
+
+            await Task.Delay(300);
+        }, showSucess: false);
+    }
+
+    private async Task GetFormTempaltesData()
+    {
+        var criteria = CriteriaFactory.Create(new
+        {
+            id = default(string)!,
+            formTemplateName = default(string)!,
+            status = default(int)!,
+        });
+
+        criteria.AddFilter(x => x.status != StatusType.Delete);
+
+        var result = await queryExecutor.RunQueryAsync(criteria, "formTemplate");
+
+        if (result.Data is not null)
+        {
+            formTemplates = result.Data.Select(x => new KeyValuePair<string, string>(x.id, x.formTemplateName)).ToList();
+        }
+    }
+
+    private async Task OnSearch()
+    {
+        if (string.IsNullOrEmpty(query.FormTemplateId))
+        {
+            model = new PageDataModel();
+        }
+        else
+        {
+            await TodoAsync(async () =>
+            {
+                var criteria = CriteriaFactory.Create(new
+                {
+                    id = default(string)!,
+                    formTemplateName = default(string)!,
+                    description = default(string)!,
+                    version = default(string)!,
+                    status = default(int)!,
+                    workflowJson = default(string?),
+                    mdDate = default(DateTime)!,
+                    mdUser = new
+                    {
+                        name = default(string)!,
+                    },
+                    department = new
+                    {
+                        id = default(string)!,
+                        departmentName = default(string)!,
+                    }
+                });
+
+                criteria.AddFilter(x => x.id == query.FormTemplateId);
+
+                var result = await queryExecutor.RunQueryAsync(criteria, "formTemplate");
+
+                if (result.Data is not null)
+                {
+                    var item = result.Data.First();
+
+                    model = result.Data.Select(x => new PageDataModel
+                    {
+                        Id = x.id,
+                        FormTemplateName = x.formTemplateName,
+                        Description = x.description,
+                        Version = x.version,
+                        Status = x.status,
+                        UnitName = x.department.departmentName,
+                        WorkflowBranches = string.IsNullOrEmpty(x.workflowJson) ? new List<WorkflowBranchModel>() : JsonConvert.DeserializeObject<List<WorkflowBranchModel>>(x.workflowJson) ?? new List<WorkflowBranchModel>(),
+                        MDDate = x.mdDate.GetShortDateTime(),
+                        MDUser = x.mdUser.name
+                    }).First();
+                }
+
+                await Task.Delay(300);
+            }, showSucess: false);
+        }
+    }
+
+    private void OnReflesh()
+    {
+        query = new QueryModel();
+    }
+
+    private void ToggleAll()
+    {
+        toggleAll = !toggleAll;
+    }
+
+    private void OnNewBranchWindow()
+    {
+        branchModel = new WorkflowBranchModel();
+        showNewBranchWindow = true;
+    }
+
+    private void OnNewBranchWindowClose()
+    {
+        showNewBranchWindow = false;
+    }
+
+    private async Task OnNewApplyWindowSave()
+    {
+        await TodoAsync(async () =>
+        {
+            model.WorkflowBranches.Add(branchModel);
+            showNewBranchWindow = false;
+            await Task.Delay(400);
+        }, showSucess: false);
+    }
+
+    private void OnCopyStage(WorkflowStageModel item)
+    {
+        copyStage = item;
+    }
+
+    private async Task OnPasteStage(WorkflowBranchModel item)
+    {
+        if (copyStage == null)
+        {
+            await js.SweetAlertAsync("請先複製關卡再貼上！");
+        }
+        else
+        {
+            if (await js.SweetAlertConfirmAsync(message: $"是否要複製關卡到此申請人？", icon: "warning"))
+            {
+                item.WorkflowStages.Add(copyStage);
+                copyStage = null!;
+            }
+        }
+    }
+
+    private void OnEditBranchWindow(WorkflowBranchModel item)
+    {
+        branchModel = item;
+        showEditBranchWindow = true;
+    }
+
+    private void OnEditBranchWindowClose()
+    {
+        showEditBranchWindow = false;
+    }
+
+    private async Task OnEditBranchWindowSave()
+    {
+        await TodoAsync(async () =>
+        {
+            showEditBranchWindow = false;
+            await Task.Delay(400);
+        }, showSucess: false);
+    }
+
+    private async Task OnDeleteApplyUser(WorkflowBranchModel item)
+    {
+        if (await js.SweetAlertConfirmAsync(title: "刪除申請人", message: $"此申請人有{item.WorkflowStages.Count()}個關卡，請確認是否要刪除申請人？", icon: "warning"))
+        {
+            model.WorkflowBranches.Remove(item);
+        }
+    }
+
+    private void OnNewStageWindow(WorkflowBranchModel item)
+    {
+        branchModel = item;
+        workflowStageModel = new WorkflowStageModel();
+        showNewStageWindow = true;
+    }
+
+    private void OnNewStageWindowClose()
+    {
+        showNewStageWindow = false;
+    }
+
+    private async Task OnNewStageWindowSave(WorkflowStageModel item)
+    {
+        await TodoAsync(async () =>
+        {
+            branchModel.WorkflowStages.Add(item);
+            showNewStageWindow = false;
+            await Task.Delay(400);
+        }, showSucess: false);
+    }
+
+    private void OnEditStageWindow(WorkflowStageModel item)
+    {
+        workflowStageModel = item;
+        showEditStageWindow = true;
+    }
+
+    private void OnNewSubStageWindow(WorkflowStageModel item)
+    {
+        workflowStageModel = item;
+        subStageModel = new WorkflowSubStageModel();
+
+        showNewSubStageWindow = true;
+    }
+
+    private void OnNewSubStageWindowClose()
+    {
+        showNewSubStageWindow = false;
+    }
+
+    private async Task OnNewSubStageWindowSave(WorkflowSubStageModel item)
+    {
+        await TodoAsync(async () =>
+        {
+            workflowStageModel.WorkflowSubStages.Add(item);
+
+            showNewSubStageWindow = false;
+            await Task.Delay(400);
+        }, showSucess: false);
+    }
+
+    private void OnEditSubStageWindow(WorkflowSubStageModel item)
+    {
+        subStageModel = item;
+        showEditSubStageWindow = true;
+    }
+
+    private async Task OnDeleteSubStage(WorkflowStageModel workflowStage, WorkflowSubStageModel item)
+    {
+        if (await js.SweetAlertConfirmAsync(title: "刪除子關卡", message: "是否要刪除子關卡？", icon: "warning"))
+        {
+            workflowStage.WorkflowSubStages.Remove(item);
+        }
+        
+    }
+
+    private void OnEditStageWindowClose()
+    {
+        showEditStageWindow = false;
+    }
+
+    private void OnEditSubStageWindowClose()
+    {
+        showEditSubStageWindow = false;
+    }
+
+    private void OnEditSubStageWindowSave(WorkflowSubStageModel item)
+    {
+        subStageModel = item;
+        showEditSubStageWindow = false;
+    }
+
+    private async Task OnEditStageWindowSave()
+    {
+        await TodoAsync(async () =>
+        {
+            showEditStageWindow = false;
+            await Task.Delay(400);
+        }, showSucess: false);
+    }
+
+    private async Task OnDeleteStage(WorkflowBranchModel branch, WorkflowStageModel item)
+    {
+        if (await js.SweetAlertConfirmAsync(title: "刪除關卡", message: "是否要刪除關卡？", icon: "warning"))
+        {
+            branch.WorkflowStages.Remove(item);
+        }
+    }
+
+    private async Task OnAllSave()
+    {
+        await TodoAsync(async () =>
+        {
+            var user = await GetUserAsync();
+
+            await workflowClient.UpdateWorkflowStageAsync(new UpdateWorkflowStageCommand
+            {
+                UserId = user.GetId(),
+                FormTemplateId = model.Id,
+                WorkflowBranchs = model.WorkflowBranches.Select(x => new WorkflowBranchDTO
+                {
+                    BranchName = x.BranchName,
+                    BranchLevel = x.BranchLevel,
+                    DepartmentIds = x.DepartmentIds,
+                    PositionIds = x.PositionIds,
+                    RoleTypeIds = x.RoleTypeIds,
+                    WorkflowStages = x.WorkflowStages.Select(y => new WorkflowStageDTO
+                    {
+                        StageName = y.StageName,
+                        StageType = y.StageType,
+                        StageOrder = y.StageOrder,
+                        ApprovalType = y.ApprovalType,
+                        TargetStageType = y.TargetStageType,
+                        TargetStageOrder = y.TargetStageOrder,
+                        WorkflowSubStages = y.WorkflowSubStages.Select(z => new WorkflowSubStageDTO
+                        {
+                            ReviewLevel = z.ReviewLevel,
+                            SubStageName = z.SubStageName,
+                            TeamPlusNotify = z.TeamPlusNotify,
+                            EmailNotify = z.EmailNotify,
+                            ActionNumber = z.ActionNumber,
+                            Approver = new ApproverDTO
+                            {
+                                TreeLevel = z.Approver.TreeLevel,
+                                DepartmentId = z.Approver.DepartmentId,
+                                DepartmentType = z.Approver.DepartmentType,
+                                PositionIds = z.Approver.PositionIds,
+                                RoleIds = z.Approver.RoleIds,
+                                EmployeeIds = z.Approver.EmployeeIds
+                            },
+                            ApprovalRules = z.ApprovalRules.Select(j => new ApprovalRuleDTO
+                            {
+                                FieldName = j.FieldName,
+                                Operator = j.Operator,
+                                LogicalOperator = j.LogicalOperator,
+                                Value = j.Value
+                            }).ToList(),
+                            FieldPermissions = z.FieldPermissions.Select(j => new FieldPermissionDTO
+                            {
+                                FieldName = j.FieldName,
+                                IsReadOnly = j.IsReadOnly,
+                                IsRequired = j.IsRequired
+                            }).ToList()
+                        }).ToList()
+                    }).ToList()
+                }).ToList()
+            });
+
+            await OnSearch();
+        }, successMessage: "儲存成功");
+    }
+
+    class QueryModel
+    {
+        public string FormTemplateId { get; set; } = null!;
+    }
+
+    class PageDataModel
+    {
+        public string Id { get; set; } = null!;
+        public string FormTemplateName { get; set; } = null!;
+        public string Description { get; set; } = null!;
+        public string UnitName { get; set; } = null!;
+        public int Status { get; set; }
+        public string Version { get; set; } = null!;
+        public string MDDate { get; set; } = null!;
+        public string MDUser { get; set; } = null!;
+        public List<WorkflowBranchModel> WorkflowBranches = new List<WorkflowBranchModel>();
+    }
+}

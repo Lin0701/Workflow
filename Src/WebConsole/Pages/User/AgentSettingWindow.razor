@@ -1,0 +1,172 @@
+﻿@inherits SiteComponentBase
+@inject IWorkflowQueryExecutor queryExecutor
+@inject IWorkflowClient workflowClient
+
+<div class="row form-group mt-2">
+    <div class="col-6">
+        <label>主要簽核人</label>
+        <div class="d-flex align-items-center">
+            <i class="fas fa-user fa-lg mr-2"></i>
+            <UserAgentSelector @bind-Value="ApproverId" Size="lg" DefaultText="請選擇" Filterable="true" Enabled="false"></UserAgentSelector>
+        </div>
+    </div>
+    <div class="col-6">
+        <label>代理人</label>
+        <div class="d-flex align-items-center">
+            <i class="fas fa-user fa-lg mr-2"></i>
+            <UserAgentSelector @bind-Value="model.AgentId" Size="lg" DefaultText="請選擇" Filterable="true"></UserAgentSelector>
+        </div>
+    </div>
+</div>
+<div class="row form-group mt-2">
+    <div class="col-6">
+        <label>開始日期</label>
+        <div class="d-flex align-items-center">
+            <i class="fas fa-calendar fa-lg mr-2"></i>
+            <TelerikDatePicker @bind-Value="@model.StartDate"
+                               View="@CalendarView.Month"
+                               Size="lg"
+                               Min="@DateTime.MinValue"
+                               Max="@DateTime.MaxValue">
+            </TelerikDatePicker>
+        </div>
+    </div>
+    @if (!isForever)
+    {
+        <div class="col-6">
+            <label>結束日期</label>
+            <div class="d-flex align-items-center">
+                <i class="fas fa-calendar fa-lg mr-2"></i>
+                <TelerikDatePicker @bind-Value="@model.EndDate"
+                                   View="@CalendarView.Month"
+                                   Size="lg"
+                                   Min="@DateTime.MinValue"
+                                   Max="@DateTime.MaxValue">
+                </TelerikDatePicker>
+            </div>
+        </div>
+    }
+</div>
+<div class="row form-group mt-2">
+    <div class="col-6 d-flex align-items-center">
+        <TelerikCheckBox @bind-Value="@isForever" Size="lg" OnChange="CheckboxOnChange"></TelerikCheckBox>
+        <span class="ml-2">設為永久代理人</span>
+    </div>
+</div>
+<div class="row form-group mt-2">
+    <div class="col-12">
+        <label>代理原因</label>
+        <div class="d-flex align-items-center">
+            <i class="fas fa-file-alt fa-lg mr-2"></i>
+            <TelerikTextArea @bind-Value="model.Reason" Size="lg" AutoSize="true"></TelerikTextArea>
+        </div>
+    </div>
+</div>
+<CollapsePanel Class="mt-2 shadow">
+    <TitleContent>
+        <div class="d-flex align-items-center h-100">
+            <span class="font-weight-bold"><i class="fas fa-shield-alt mr-2"></i>權限設定(選填)</span>
+        </div>
+    </TitleContent>
+    <ChildContent>
+        <div class="row form-group mt-2">
+            <div class="col-12">
+                <label>可代理簽核表單</label>
+                <div class="d-flex align-items-center">
+                    <i class="fas fa-file-alt fa-lg mr-2"></i>
+                    <TelerikMultiSelect Data="@formTemplates"
+                                        @bind-Value="@model.FormTemplateIds"
+                                        ValueField="Key"
+                                        TextField="Value"
+                                        Placeholder="請選擇..."
+                                        Filterable="true"
+                                        Size="lg">
+                    </TelerikMultiSelect>
+                </div>
+                <small class="text-secondary">空白可代理所有表單</small>
+            </div>
+        </div>
+    </ChildContent>
+</CollapsePanel>
+<div class="d-flex justify-content-end mt-3">
+    <TelerikButton Class="mr-2" ThemeColor="primary" OnClick="Save"><i class="fas fa-save"></i>儲存</TelerikButton>
+    <TelerikButton OnClick="Cancel"><i class="fas fa-reply"></i>回上一頁</TelerikButton>
+</div>
+
+@code {
+    private List<KeyValuePair<string, string>> formTemplates = new List<KeyValuePair<string, string>>();
+
+    private AgentSettingModel model = new AgentSettingModel();
+
+    private bool isForever;
+
+    [Parameter]
+    public string ApproverId { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnSave { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await TodoAsync(async () =>
+        {
+            var criteria = CriteriaFactory.Create(new
+            {
+                id = default(string)!,
+                formTemplateName = default(string)!,
+                status = default(int)!,
+                version = default(string)!,
+            });
+
+            criteria.AddFilter(x => x.status == StatusType.Enable);
+
+            var result = await queryExecutor.RunQueryAsync(criteria, "formTemplate");
+
+            if (result.Data is not null)
+            {
+                formTemplates = result.Data.Select(x => new KeyValuePair<string, string>(x.id, x.formTemplateName)).ToList();
+            }
+        }, showSucess: false);
+    }
+
+    private void CheckboxOnChange()
+    {
+        if (isForever)
+        {
+            model.EndDate = new DateTime(9999, 12, 30);
+        }
+        else
+        {
+            model.EndDate = DateTime.Now;
+        }
+    }
+
+    private void Cancel()
+    {
+        OnClose.InvokeAsync();
+    }
+
+    private async Task Save()
+    {
+        await TodoAsync(async () =>
+        {
+            var user = await GetUserAsync();
+
+            await workflowClient.NewAgentSettingAsync(new NewAgentSettingCommand
+            {
+                ApproverId = ApproverId,
+                AgentId = model.AgentId,
+                Reason = model.Reason,
+                FormTemplateIds = model.FormTemplateIds,
+                StartDate = model.StartDate,
+                EndDate = model.EndDate,
+                CrUserId = user.GetId()
+            });
+
+            await OnSave.InvokeAsync();
+        }, successMessage: "儲存成功");
+    }
+}

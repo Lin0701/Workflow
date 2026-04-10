@@ -1,0 +1,147 @@
+﻿@inherits SiteComponentBase
+@inject IWorkflowQueryExecutor queryExecutor
+@inject IWorkflowClient workflowClient
+
+<div class="row form-group">
+    <div class="col-6">
+        <TelerikFloatingLabel Text="表單名稱" Class="w-100 text-secondary">
+            <TelerikTextBox @bind-Value="model.FormTemplateName" Size="lg"></TelerikTextBox>
+        </TelerikFloatingLabel>
+    </div>
+    <div class="col-6">
+        <TelerikFloatingLabel Text="表單所屬部門" Class="w-100 text-secondary">
+            <DepartmentSelector @bind-Value="model.DepartmentId" Size="lg" DefaultText="請選擇" Filterable="true"></DepartmentSelector>
+        </TelerikFloatingLabel>
+    </div>
+</div>
+<div class="row form-group mt-2">
+    <div class="col-12">
+        <TelerikFloatingLabel Text="表單描述" Class="w-100 text-secondary">
+            <TelerikTextBox @bind-Value="model.Description" Size="lg"></TelerikTextBox>
+        </TelerikFloatingLabel>
+    </div>
+</div>
+<div class="row form-group mt-2">
+    <div class="col-6">
+        <TelerikFloatingLabel Text="狀態" Class="w-100 text-secondary">
+            <StatusSelector @bind-Value="model.Status" Size="lg"></StatusSelector>
+        </TelerikFloatingLabel>
+    </div>
+    <div class="col-6">
+        <TelerikFloatingLabel Text="版本編號" Class="w-100 text-secondary">
+            <TelerikTextBox @bind-Value="model.Version" Size="lg"></TelerikTextBox>
+        </TelerikFloatingLabel>
+    </div>
+</div>
+<div class="d-flex justify-content-end">
+    <TelerikButton Class="mr-2" ThemeColor="primary" OnClick="Save"><i class="fas fa-save"></i>儲存</TelerikButton>
+    <TelerikButton OnClick="Cancel"><i class="fas fa-reply"></i>回上一頁</TelerikButton>
+</div>
+
+
+@code {
+    private FormTemplateModel model = new FormTemplateModel
+    {
+        Status = StatusType.Disable    
+    };
+
+    [Parameter]
+    public string FormTemplateId { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnSave { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!string.IsNullOrEmpty(FormTemplateId))
+        {
+            await LoadData();
+        }
+        else
+        {
+            model = new FormTemplateModel();
+        }
+    }
+
+    private async Task LoadData()
+    {
+        await TodoAsync(async () =>
+        {
+            var criteria = CriteriaFactory.Create(new
+            {
+                id = default(string)!,
+                formTemplateName = default(string)!,
+                description = default(string)!,
+                status = default(int)!,
+                version = default(string)!,
+                department = new
+                {
+                    id = default(string)!
+                }
+            });
+
+            criteria.AddFilter(x => x.id == FormTemplateId);
+
+            var result = await queryExecutor.RunQueryAsync(criteria, "formTemplate");
+
+            if (result.Data is not null)
+            {
+                var data = result.Data.First();
+
+                model = new FormTemplateModel
+                {
+                    Id = data.id,
+                    FormTemplateName = data.formTemplateName,
+                    Description = data.description,
+                    Version = data.version,
+                    Status = data.status,
+                    DepartmentId = data.department.id
+                };
+            }
+        }, showSucess: false);
+    }
+
+    private async Task Save()
+    {
+        await TodoAsync(async () =>
+        {
+            var user = await GetUserAsync();
+
+            if (string.IsNullOrEmpty(this.FormTemplateId))
+            {
+                await workflowClient.NewFormTemplateAsync(new NewFormTemplateCommand
+                {
+                    FormTemplateName = model.FormTemplateName,
+                    Description = model.Description,
+                    Version = model.Version,
+                    Status = model.Status!.Value,
+                    DepartmentId = model.DepartmentId,
+                    UserId = user.GetId()
+                });
+            }
+            else
+            {
+                await workflowClient.UpdateFormTemplateAsync(new UpdateFormTemplateCommand
+                {
+                    FormTemplateId = model.Id,
+                    FormTemplateName = model.FormTemplateName,
+                    Description = model.Description,
+                    Version = model.Version,
+                    Status = model.Status!.Value,
+                    DepartmentId = model.DepartmentId,
+                    UserId = user.GetId()
+                });
+            }
+
+            await OnSave.InvokeAsync();
+        }, successMessage: "儲存成功");
+    }
+
+    private async Task Cancel()
+    {
+        await OnCancel.InvokeAsync();
+    }
+}

@@ -1,0 +1,71 @@
+﻿@inherits SiteComponentBase
+@using GrapeCity.ActiveReports.Blazor.Viewer
+
+<div class="container">
+    <div class="row justify-content-center mt-2">
+        <div class="col-12">
+            <ReportViewer @ref="viewerRef"
+                          ViewerInitialized="ViewerInitialized"
+                          DocumentLoaded="DocumentLoaded"
+                          Error="ReportError">
+            </ReportViewer>
+        </div>
+    </div>
+</div>
+
+@code {
+    private ReportViewer viewerRef = new ReportViewer();
+
+    [Parameter]
+    public FormInstanceModel Model { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    private void ViewerInitialized()
+    {
+        var reportName = Model.Version;
+
+        var parameters = new Parameter[]{
+            new Parameter
+            {
+                Name = "FormInstanceId",
+                Values = new string[]{ Model.Id }
+            },
+            new Parameter
+            {
+                Name = "Version",
+                Values = new string[]{ Model.Version }
+            },
+            new Parameter
+            {
+                Name = "CRDate",
+                Values = new string[]{ Model.CRDate }
+            },
+            new Parameter
+            {
+                Name = "CRUser",
+                Values = new string[]{ Model.CRUser }
+            },
+            new Parameter
+            {
+                Name = "FormNo",
+                Values = new string[]{ Model.FormNo }
+            },
+        };
+
+        viewerRef.Sidebar.Toggle(false);
+        viewerRef.OpenReport(reportName, parameters);
+    }
+
+    private void ReportError(ErrorInfo obj)
+    {
+        processBlock.End();
+        notificationService.Error(obj.Message);
+    }
+
+    private void DocumentLoaded()
+    {
+        processBlock.End();
+    }
+}

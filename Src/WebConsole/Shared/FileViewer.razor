@@ -1,0 +1,150 @@
+﻿@inherits SiteComponentBase
+@inject IFileStorageClient fileStorageClient
+
+
+@if (showFileWindow)
+{
+    <TelerikWindow Visible="true" Modal="true" Draggable="false">
+        <WindowActions>
+            <WindowAction Name="Close" Hidden="false" OnClick="OnFileWindowClose" />
+        </WindowActions>
+        <WindowContent>
+            @switch (extension)
+            {
+                case "pdf":
+                    <TelerikPdfViewer Data="@fileData" Height="700px" Width="900px"></TelerikPdfViewer>
+                    break;
+                case "png":
+                case "jpg":
+                
+                    <img id="picture" />
+                     break;
+                default:
+                    break;
+            }
+        </WindowContent>
+    </TelerikWindow>
+}
+
+<style>
+    .file-container{
+        display: flex;
+    }
+    .icon-small {
+        font-size: 16px;
+    }
+
+    .icon-medium {
+        font-size: 24px;
+    }
+
+    .icon-large {
+        font-size: 32px;
+    }
+
+    .icon-file-container {
+        display: flex;
+        flex-direction: column; /* 垂直排列 */
+        align-items: center; /* 讓內容居中 */
+        gap: 5px; /* 圖標與文字的間距 */
+    }
+    /*
+        label {
+            font-size: 14px;
+            text-align: center;
+        }
+    */
+    
+</style>
+
+<div class="ml-3">
+    <div claas="file-container">
+        <a href="javascript:(0)" @onclick="ReportViewer" class="icon-file-container">
+            <TelerikIcon Icon="@icon" Class="@color" />
+            <label>@DocumentInfo.FileName</label>
+        </a>
+    </div>
+</div>
+
+@code {
+    private string icon = null!;
+    private string color = null!;
+    private string extension = null!;
+
+    private bool showFileWindow = false;
+    private byte[] fileData = null!;
+
+    [Parameter]
+    public DocumentInfoModel DocumentInfo { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback<DocumentInfoModel> OnDelete { get; set; }
+
+    protected async override Task OnInitializedAsync()
+    {
+        if (DocumentInfo.Id != null)
+        {
+            fileData = await fileStorageClient.DownloadDocumentAsync(DocumentInfo.Id);
+        }
+
+        extension = DocumentInfo.FileName.Split(".")[1];
+
+        switch (extension)
+        {
+            case "pdf":
+                icon = "file-pdf";
+                color = "icon-medium text-danger";
+                break;
+            case "docx":
+                icon = "file-word";
+                color = "icon-medium text-primary";
+                break;
+            case "xlsx":
+                icon = "file-excel";
+                color = "icon-medium text-success";
+                break;
+            case "pptx":
+                icon = "file-powerpoint";
+                color = "icon-medium text-danger";
+                break;
+            case "image/jpeg":
+                icon = "file-image";
+                color = "icon-medium text-muted";
+                break;
+            case "png":
+                icon = "file-image";
+                color = "icon-medium text-muted";
+                break;
+            case "zip":
+                icon = "file-zip";
+                color = "icon-medium text-muted";
+                break;
+            case "txt":
+                icon = "file-text";
+                color = "icon-medium text-muted";
+                break;
+            default:
+                icon = "file";
+                color = "icon-medium text-muted";
+                break;
+        }
+    }
+
+    private async Task ReportViewer()
+    {
+        //showFileWindow = true;
+        using var ms = new MemoryStream(fileData ?? new byte[0]);
+        await js.DownloadFileFromStreamAsync(ms, DocumentInfo.FileName);
+
+        // if (extension == "png" || extension == "jpg")
+        // {
+        //     using var ms = new MemoryStream(fileData ?? new byte[0]);
+        //     await js.SetImageAsync("picture", ms);
+        // }
+    }
+
+    private void OnFileWindowClose()
+    {
+        showFileWindow = false;
+    }
+}
